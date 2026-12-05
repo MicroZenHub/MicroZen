@@ -8,7 +8,7 @@
   "private": true,
   "devDependencies": {
     "@nx/dotnet": "24.0.7",
-    "nx": "24.0.7",
+    "nx": "24.1.0",
     "prettier": "3.10.1"
   },
   "nx": {
