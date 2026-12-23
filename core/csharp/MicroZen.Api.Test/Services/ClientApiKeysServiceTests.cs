@@ -22,6 +22,27 @@ public class ClientApiKeysServiceTests : IDisposable
 			.Options;
 	}
 
+	// RequestClientApiKey --------------------------------------------------
+
+	[Fact]
+	public async Task RequestClientApiKey_GeneratesAndStoresValidKey()
+	{
+		// GIVEN a client requesting an API key
+		await using var context = new MicroZenContext(_options);
+		var service = new ClientApiKeysService(context);
+		var request = new RequestClientApiKeyRequest() { ClientId = 7, ExpiresOn = DateTime.UtcNow.AddDays(30).ToTimestamp() };
+
+		// WHEN the key is requested
+		var first = await service.RequestClientApiKey(request, null!);
+		var second = await service.RequestClientApiKey(request, null!);
+
+		// THEN each response carries a distinct, valid, persisted key
+		NotEmpty(first.ApiKey);
+		NotEqual(first.ApiKey, second.ApiKey);
+		True(await context.ClientAPIKeys.AnyAsync(x => x.ApiKey == first.ApiKey && x.ClientId == 7));
+		StartsWith("mcz_", first.ApiKey);
+	}
+
 	// UpdateClientApiKey ---------------------------------------------------
 
 	[Fact]

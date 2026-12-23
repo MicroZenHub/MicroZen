@@ -21,6 +21,7 @@ public class ClientApiKeysService(MicroZenContext db) : ClientApiKeysGrpcService
 	{
 		var clientApiKey = new ClientAPIKey()
 		{
+			ApiKey = APIKeyGenerator.GenerateAPIKey(),
 			ClientId = request.ClientId,
 			ExpiresOn = request.ExpiresOn.ToDateTime(),
 			ModifiedOn = DateTime.UtcNow,
