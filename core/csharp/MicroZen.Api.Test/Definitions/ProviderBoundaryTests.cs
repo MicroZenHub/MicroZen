@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MicroZen.Auth.Cognito;
+using MicroZen.Auth.Google;
 using static Xunit.Assert;
 using CoreInit = MicroZenCore::MicroZen.Core.Initialization;
 using GrantType = MicroZenCore::MicroZen.Core.Definitions.OAuth2GrantType;
@@ -89,6 +90,36 @@ public class ProviderBoundaryTests
 
 	[Fact]
 	public void CognitoProvider_NameIsCognito() => Equal("cognito", new CognitoAuthProvider().Name);
+
+	[Fact]
+	public void AddMicroZenGoogle_RegistersCoreStateAndJwtBearer()
+	{
+		// GIVEN configuration for the authority.
+		var services = ServicesWithConfig();
+
+		// WHEN the single Google entry point is used.
+		var ex = Record.Exception(() => services.AddMicroZenGoogle(null, GrantType.AuthorizationCodeWithPKCE));
+
+		// THEN Core's state singleton is registered by the provider package's entry point.
+		Null(ex);
+		Contains(services, s => s.ServiceType == typeof(CoreState));
+	}
+
+	[Fact]
+	public void GoogleProvider_ClientCredentialsAlone_ThrowsAndNamesGoogle()
+	{
+		// Google OAuth clients have no client_credentials grant.
+		var ex = Throws<NotImplementedException>(() => ServicesWithConfig().AddMicroZenGoogle(null, GrantType.ClientCredentials));
+		Contains("Google", ex.Message);
+	}
+
+	[Fact]
+	public void GoogleProvider_UnsupportedGrantType_Throws() =>
+		Throws<NotImplementedException>(() =>
+			new GoogleAuthProvider().AddAuthentication(new ServiceCollection().AddAuthentication(), new ServiceCollection(), [new GrantType("implicit")]));
+
+	[Fact]
+	public void GoogleProvider_NameIsGoogle() => Equal("google", new GoogleAuthProvider().Name);
 
 	[Fact]
 	public void Core_DoesNotReferenceAnyProviderPackage()

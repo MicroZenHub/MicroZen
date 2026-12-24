@@ -37,6 +37,7 @@
       ManyClientsRequest) resolve unambiguously to MicroZen.Api in tests.
     -->
     <ProjectReference Include="../MicroZen.Core/MicroZen.Core.csproj" Aliases="oauth2" />
+    <ProjectReference Include="../MicroZen.Auth.Google/MicroZen.Auth.Google.csproj" />
   </ItemGroup>
 
   <!--

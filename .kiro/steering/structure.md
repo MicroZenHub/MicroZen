@@ -50,6 +50,7 @@ Backend - `core/csharp` holds `MicroZen.Core.sln` with three projects:
   `Flows/`).
 - `MicroZen.Auth.Auth0` - Auth0 provider package (`Auth0AuthProvider`, `Auth0Options`,
   `Flows/`). Reads `Auth0:Domain` and `Auth0:Audience`.
+- `MicroZen.Auth.Google` - Google provider package (`GoogleAuthProvider`, `Flows/`); validates Google ID tokens.
 - `MicroZen.Api.Test` - xUnit tests.
 
 ## Workspace conventions

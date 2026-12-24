@@ -72,6 +72,8 @@ projects:
 - **MicroZen.Core** and **MicroZen.Auth.Cognito** - the reusable OAuth2 /
   OpenID Connect client library, split into a provider-independent core and one
   NuGet package per provider; the API references the Cognito package.
+- **MicroZen.Auth.Google** - the Google provider package: validates Google ID tokens for the Google OAuth
+  clients registered in MicroZen (consumer package; the API does not reference it).
 - **MicroZen.Api.Test** - the xUnit test project (assembly name
   `MicroZen.Core.Api.Test`).
 
