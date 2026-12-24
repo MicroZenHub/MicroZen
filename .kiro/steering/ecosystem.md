@@ -83,7 +83,7 @@ pattern; consumers import only the provider package they need:
   `ES256` only) against the project JWKS, and takes authorization code with PKCE
   and refresh token.
 - **`MicroZen.Auth.Entra`** - Microsoft Azure Entra (done; `core/csharp/MicroZen.Auth.Entra`).
-- **`MicroZen.Auth.Auth0`** - Auth0 / Okta.
+- **`MicroZen.Auth.Auth0`** - Auth0 (done, #72; Okta is a separate provider, #155).
 - **`MicroZen.Auth.Google`** - Google Auth.
 - Further providers follow the same `MicroZen.Auth.<Provider>` pattern.
 
@@ -95,7 +95,7 @@ Do not add new providers to `MicroZen.Core`: each new provider is its own
 1. AWS Cognito (done - the baseline).
 2. Supabase (first-class; business priority) (done, #70).
 3. Microsoft Azure Entra (done).
-4. Auth0 / Okta.
+4. Auth0 (done, #72). Okta follows in #155.
 5. Google Auth.
 6. Others, same pattern.
 

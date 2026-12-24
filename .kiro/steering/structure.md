@@ -48,6 +48,8 @@ Backend - `core/csharp` holds `MicroZen.Core.sln` with three projects:
   `SupabaseOptions`, `Flows/`). The API picks one provider with `MicroZen:Provider`.
 - `MicroZen.Auth.Entra` - Microsoft Entra provider package (`EntraAuthProvider`,
   `Flows/`).
+- `MicroZen.Auth.Auth0` - Auth0 provider package (`Auth0AuthProvider`, `Auth0Options`,
+  `Flows/`). Reads `Auth0:Domain` and `Auth0:Audience`.
 - `MicroZen.Api.Test` - xUnit tests.
 
 ## Workspace conventions
