@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.OpenApi.Models;
 using MicroZen.Api.Definitions;
+using MicroZen.Api.Security.APIKeys;
 using MicroZen.Api.Security.APIKeys.Attribute;
 using MicroZen.Api.Services;
 using MicroZen.Core.Api.Services;
@@ -46,12 +47,18 @@ var policies = new Dictionary<string, AuthorizationPolicy>()
 	{
 		Constants.APIKeyAuthPolicy,
 		new AuthorizationPolicyBuilder()
-			.AddAuthenticationSchemes([JwtBearerDefaults.AuthenticationScheme])
+			.AddAuthenticationSchemes([APIKeyIdentity.Scheme])
 			.RequireAuthenticatedUser()
 			.AddRequirements(new APIKeyRequirement()).Build()
 	},
 };
 builder.Services.AddMicroZenCognito(policies, OAuth2GrantType.AuthorizationCodeWithPKCE);
+// X-API-Key authentication for service-to-service callers (MicroZen.Core polling).
+// Only endpoints that opt in with [Authorize(Policy = Constants.APIKeyAuthPolicy)] use it.
+builder.Services.AddScoped<IAPIKeyClientResolver, APIKeyClientResolver>();
+builder.Services.AddSingleton<IAuthorizationHandler, APIKeyHandler>();
+builder.Services.AddAuthentication()
+	.AddScheme<AuthenticationSchemeOptions, APIKeyAuthenticationHandler>(APIKeyIdentity.Scheme, _ => { });
 builder.Services.AddGrpc().AddJsonTranscoding();
 builder.Services.AddGrpcHealthChecks();
 builder.Services.AddGrpcReflection();
