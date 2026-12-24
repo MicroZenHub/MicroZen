@@ -75,12 +75,10 @@ public class CognitoJwtIntegrationTests
 
 		f.Authority.Rotate();
 		var newToken = f.Mint();
-		await Task.Delay(TimeSpan.FromSeconds(1.2)); // JwtBearer's minimum JWKS refresh interval is 1s (see JwtTestHost).
 
-		// An unknown key id triggers a JWKS refresh. The library may need a second request to pick it up.
-		var first = await f.StatusOf(newToken);
-		var status = first == HttpStatusCode.OK ? first : await f.StatusOf(newToken);
-		Equal(HttpStatusCode.OK, status);
+		// An unknown key id triggers a JWKS refresh. BlockingJwksRefresh makes it finish inside this request,
+		// and the first refresh of a pool is not rate limited, so no wait and no second request are needed.
+		Equal(HttpStatusCode.OK, await f.StatusOf(newToken));
 		True(f.Authority.JwksRequests >= 2, "The new key should have been fetched from JWKS.");
 		// shortcut: not asserting the retired key is rejected. IdentityModel keeps a "last known good"
 		// config (24h) and retries failed validations against it, so a retired key still validates.
