@@ -104,8 +104,7 @@ Do not add new providers to `MicroZen.Core`: each new provider is its own
 
 ## 4. Supported auth flows and gaps
 
-Grant types are modeled in three places that currently **disagree**, which is
-itself a gap to close:
+Grant types are modeled in three places, and the five-member sets now agree:
 
 - Package enum `OAuth2GrantType` (`MicroZen.Core/Definitions/OAuth2GrantType.cs`):
   AuthorizationCode, AuthorizationCodeWithPKCE, ClientCredentials, DeviceAuthorization,
@@ -152,14 +151,11 @@ opaque and are rejected with 401.
 Device Authorization and Refresh Token are accepted by the packages above (see the
 table). Known gaps:
 
-- **Grant-type enums are inconsistent** across the package, the proto, and the
-  dashboard (DeviceCode vs DeviceAuthorization; RefreshToken only in the package;
-  dashboard still lists the dropped Implicit/Hybrid/ResourceOwnerPassword). Reconcile them.
-- **The dashboard offers flows the backend rejects.** The grant-type picker
-  (`MicroZen.Web` `libs/clients/src/lib/models/grant-type.model.ts`) marks
-  Authorization Code, PKCE, Client Credentials, Implicit, and Resource Owner
-  Password (both now dropped from the backend) as "available in AWS Cognito", but the package only implements the
-  first three. A user can save a credential whose flow the package cannot honor.
+- **The dashboard lets users pick flows only for AWS.** Its grant-type picker
+  (`MicroZen.Web` `libs/clients/src/lib/models/grant-type.model.ts`) declares the
+  same five flows, but `SUPPORTED_GRANT_TYPES` lists them as selectable only for
+  AWS. Azure (Entra), Google, Supabase and Auth0 render disabled there even
+  though their packages accept flows (MicroZen.Web #23).
 - **Auth0 and Google users get 403 on the MicroZen API's own user RPCs.** Their
   `sub` is not a Guid, so per-organization authorization (#79) cannot map it to a
   user until the identity link table exists (#154). The API-key RPCs are not
