@@ -106,6 +106,8 @@ Below you can find information on getting setup with the specific OAuth2 Provide
 
 [Supabase](../MicroZen.Auth.Supabase/README.md)
 
+[Microsoft Entra](../MicroZen.Auth.Entra/README.md)
+
 # Adding a provider
 
 A provider package (`MicroZen.Auth.<Provider>`) references `MicroZen.Core`, implements `IMicroZenAuthProvider` (adds JWT bearer validation for the requested grant types), and exposes one `AddMicroZen<Provider>(...)` / `UseMicroZen<Provider>()` pair that delegates to `AddMicroZenAuth` / `UseMicroZenAuth`. See `MicroZen.Auth.Cognito` for the reference implementation.

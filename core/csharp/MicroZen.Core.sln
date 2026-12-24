@@ -10,6 +10,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MicroZen.Auth.Cognito", "Mi
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MicroZen.Auth.Supabase", "MicroZen.Auth.Supabase\MicroZen.Auth.Supabase.csproj", "{9E1AE1D3-15F1-4CE2-9F03-5A411B1EC13A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MicroZen.Auth.Entra", "MicroZen.Auth.Entra\MicroZen.Auth.Entra.csproj", "{0107EB5D-55C9-45AF-82AC-D38A8D6186F8}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -48,5 +50,9 @@ Global
 		{9E1AE1D3-15F1-4CE2-9F03-5A411B1EC13A}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9E1AE1D3-15F1-4CE2-9F03-5A411B1EC13A}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9E1AE1D3-15F1-4CE2-9F03-5A411B1EC13A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0107EB5D-55C9-45AF-82AC-D38A8D6186F8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0107EB5D-55C9-45AF-82AC-D38A8D6186F8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0107EB5D-55C9-45AF-82AC-D38A8D6186F8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0107EB5D-55C9-45AF-82AC-D38A8D6186F8}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

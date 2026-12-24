@@ -46,6 +46,8 @@ Backend - `core/csharp` holds `MicroZen.Core.sln` with three projects:
   `Flows/`). One `MicroZen.Auth.<Provider>` project per provider.
 - `MicroZen.Auth.Supabase` - Supabase provider package (`SupabaseAuthProvider`,
   `SupabaseOptions`, `Flows/`). The API picks one provider with `MicroZen:Provider`.
+- `MicroZen.Auth.Entra` - Microsoft Entra provider package (`EntraAuthProvider`,
+  `Flows/`).
 - `MicroZen.Api.Test` - xUnit tests.
 
 ## Workspace conventions
