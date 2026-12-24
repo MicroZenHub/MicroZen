@@ -24,8 +24,8 @@ diagram plus short prose per layer.
 The MicroZen dashboard is a client hosted outside this repository. It talks to
 `MicroZen.Api` over HTTP/JSON through the API's gRPC-JSON transcoding (native
 gRPC is also available to other consumers). Requests to this API are
-authenticated by a JWT bearer token and authorized by the `X-API-Key` policy
-described under **Auth** below. The dashboard's own **user** login is a separate
+authenticated by a JWT bearer token. Service-to-service polling from
+`MicroZen.Core` authenticates with the `X-API-Key` header instead (see **Auth** below). The dashboard's own **user** login is a separate
 concern handled by Supabase and does not involve this API. Because the dashboard
 is external, nothing in this repo builds, serves, or tests it.
 
@@ -71,14 +71,20 @@ in the reusable `MicroZen.Core` library and the `MicroZen.Auth.Cognito` provider
   state, then asks the `IMicroZenAuthProvider` (`CognitoAuthProvider`) to add JWT
   bearer validation. The selected grant type
   is **Authorization Code with PKCE**.
-- **API-key authorization policy.** `Program.cs` defines an authorization policy
-  keyed by `Constants.APIKeyAuthPolicy` (the string `"APIKey"`) that requires the
-  **JWT bearer** authentication scheme (`JwtBearerDefaults.AuthenticationScheme`),
-  requires an authenticated user, and adds an `APIKeyRequirement`
-  (`MicroZen.Api/Security/APIKeys/Attribute/APIKeyRequirement.cs`). Callers supply
-  their key in the `X-API-Key` header. So a request is authenticated by a JWT
-  bearer token (issued through the OAuth2 flow) and additionally authorized by the
-  API-key requirement.
+- **API-key authentication and policy.** `Program.cs` registers an `APIKey`
+  authentication scheme (`APIKeyAuthenticationHandler`) that reads the `X-API-Key`
+  header and resolves the key to its owning client through `IAPIKeyClientResolver`
+  (`MicroZen.Api/Security/APIKeys/APIKeyClientResolver.cs`). Missing, malformed,
+  unknown, expired or deleted keys do not authenticate (401). The resulting
+  principal carries the key's client id (`APIKeyIdentity.ClientIdClaim`).
+  `Constants.APIKeyAuthPolicy` (`"APIKey"`) requires that scheme plus
+  `APIKeyRequirement` (`APIKeyHandler`). It is attached only to the two RPCs that
+  `MicroZen.Core` polls, `GetClientIdFromApiKey` and
+  `GetAllowedOAuthClientCredentials`, and those RPCs let a key act only for its
+  own client (403 otherwise). A key grants nothing on any other RPC. All other
+  `ClientsGrpcService` RPCs keep the default JWT policy via a per-method
+  `[Authorize]`; the class has no class-level attribute because class and method
+  attributes are AND-ed.
 
 ### Data: EF Core + PostgreSQL
 
@@ -139,10 +145,11 @@ Flow summary:
 
 1. The client sends a gRPC or transcoded HTTP/JSON request carrying a JWT bearer
    token (obtained from the OAuth2 Authorization Code + PKCE flow against AWS
-   Cognito) and an `X-API-Key` header.
-2. The host authenticates the JWT bearer token.
-3. The `APIKey` authorization policy enforces `APIKeyRequirement` before the call
-   reaches a service.
+   Cognito), or, for `MicroZen.Core` polling, only an `X-API-Key` header.
+2. The host authenticates the JWT bearer token, or the API key for the two
+   polling RPCs.
+3. The default policy (or, for the polling RPCs, the `APIKey` policy) is enforced
+   before the call reaches a service.
 4. The target gRPC service (`ClientsService`, `OrganizationsService`,
    `OrganizationUsersService`, or `ClientApiKeysService`) uses `MicroZenContext`
    to read or write PostgreSQL through Npgsql.

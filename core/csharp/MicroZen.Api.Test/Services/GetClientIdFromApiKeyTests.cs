@@ -1,4 +1,5 @@
 using Google.Protobuf.WellKnownTypes;
+using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 using MicroZen.Api.Context;
 using MicroZen.Api.Entities;
@@ -21,7 +22,7 @@ public class GetClientIdFromApiKeyTests : IDisposable
 	}
 
 	[Fact]
-	public async Task GetClientIdFromApiKey_ExpiredKey_ReturnsZero()
+	public async Task GetClientIdFromApiKey_ExpiredKey_IsDenied()
 	{
 		// GIVEN an expired API key
 		var apiKey = GenerateAPIKey();
@@ -31,14 +32,15 @@ public class GetClientIdFromApiKeyTests : IDisposable
 		var service = new ClientsGrpcService(context);
 
 		// WHEN the client id is resolved from the key
-		var result = await service.GetClientIdFromApiKey(new StringValue() { Value = apiKey }, null!);
+		var exception = await ThrowsAsync<RpcException>(() =>
+			service.GetClientIdFromApiKey(new StringValue() { Value = apiKey }, TestServerCallContext.Create(42)));
 
 		// THEN no client is resolved
-		Equal(0, result.Value);
+		Equal(StatusCode.PermissionDenied, exception.StatusCode);
 	}
 
 	[Fact]
-	public async Task GetClientIdFromApiKey_DeletedKey_ReturnsZero()
+	public async Task GetClientIdFromApiKey_DeletedKey_IsDenied()
 	{
 		// GIVEN a deleted API key
 		var apiKey = GenerateAPIKey();
@@ -48,10 +50,11 @@ public class GetClientIdFromApiKeyTests : IDisposable
 		var service = new ClientsGrpcService(context);
 
 		// WHEN the client id is resolved from the key
-		var result = await service.GetClientIdFromApiKey(new StringValue() { Value = apiKey }, null!);
+		var exception = await ThrowsAsync<RpcException>(() =>
+			service.GetClientIdFromApiKey(new StringValue() { Value = apiKey }, TestServerCallContext.Create(42)));
 
 		// THEN no client is resolved
-		Equal(0, result.Value);
+		Equal(StatusCode.PermissionDenied, exception.StatusCode);
 	}
 
 	[Fact]
@@ -65,10 +68,46 @@ public class GetClientIdFromApiKeyTests : IDisposable
 		var service = new ClientsGrpcService(context);
 
 		// WHEN the client id is resolved from the key
-		var result = await service.GetClientIdFromApiKey(new StringValue() { Value = apiKey }, null!);
+		var result = await service.GetClientIdFromApiKey(new StringValue() { Value = apiKey }, TestServerCallContext.Create(42));
 
 		// THEN the real client id is returned
 		Equal(42, result.Value);
+	}
+
+	[Fact]
+	public async Task GetClientIdFromApiKey_KeyOfOtherClient_IsDenied()
+	{
+		// GIVEN a valid key of client 7, presented by a caller whose own key belongs to client 42
+		var otherKey = GenerateAPIKey();
+		await using var context = new MicroZenContext(_options);
+		context.ClientAPIKeys.Add(new ClientAPIKey() { ClientId = 7, ApiKey = otherKey });
+		await context.SaveChangesAsync();
+		var service = new ClientsGrpcService(context);
+
+		// WHEN the caller asks which client that key is for
+		var exception = await ThrowsAsync<RpcException>(() =>
+			service.GetClientIdFromApiKey(new StringValue() { Value = otherKey }, TestServerCallContext.Create(42)));
+
+		// THEN it is denied, so a key cannot be used to probe other clients' keys
+		Equal(StatusCode.PermissionDenied, exception.StatusCode);
+	}
+
+	[Fact]
+	public async Task GetClientIdFromApiKey_CallerWithoutApiKey_IsDenied()
+	{
+		// GIVEN a valid key but a call with no API-key principal
+		var apiKey = GenerateAPIKey();
+		await using var context = new MicroZenContext(_options);
+		context.ClientAPIKeys.Add(new ClientAPIKey() { ClientId = 42, ApiKey = apiKey });
+		await context.SaveChangesAsync();
+		var service = new ClientsGrpcService(context);
+
+		// WHEN the id is requested
+		var exception = await ThrowsAsync<RpcException>(() =>
+			service.GetClientIdFromApiKey(new StringValue() { Value = apiKey }, TestServerCallContext.Create()));
+
+		// THEN it is denied
+		Equal(StatusCode.PermissionDenied, exception.StatusCode);
 	}
 
 	public void Dispose()
