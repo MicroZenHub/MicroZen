@@ -10,7 +10,7 @@ From health checks to comprehensive mapping of application and API interactions,
 
 # MicroZen Auth Packages
 
-MicroZen auth ships as `MicroZen.Core` (shared, provider-independent code) plus one package per identity provider, e.g. `MicroZen.Auth.Cognito`. Install only the provider package you need; it brings `MicroZen.Core` with it. The packages seamlessly manages permissions for your microservices by dynamically retrieving and authenticating allowed client IDs and secrets for multiple OAuth2 flows at runtime.
+MicroZen auth ships as `MicroZen.Core` (shared, provider-independent code) plus one package per identity provider, one of `MicroZen.Auth.Cognito`, `.Supabase`, `.Entra`, `.Auth0` or `.Google`. Install only the provider package you need; it brings `MicroZen.Core` with it. The packages seamlessly manages permissions for your microservices by dynamically retrieving and authenticating allowed client IDs and secrets for multiple OAuth2 flows at runtime.
 
 Our approach will ensure that you will never need to make code changes to add a new client or auth flow again. This results in better uptime and observability of your microservices.
 
@@ -21,7 +21,7 @@ To get started, follow these steps:
 1. Sign up for a MicroZen account at [https://microzen.io](https://microzen.io) (or you can run our API on your own servers as well by following the instructions provided in this repository).
 2. Create your first MicroZen client, specifying the type as an OAuth2 Server Resource.
 3. Click the "Get Client Key" button to generate an API key for your client.
-4. Install the provider NuGet package in your project (for AWS Cognito: `MicroZen.Auth.Cognito`; for Supabase: `MicroZen.Auth.Supabase`; for Google: `MicroZen.Auth.Google`).
+4. Install the provider NuGet package in your project (for AWS Cognito: `MicroZen.Auth.Cognito`; for Supabase: `MicroZen.Auth.Supabase`; for Microsoft Entra: `MicroZen.Auth.Entra`; for Auth0: `MicroZen.Auth.Auth0`; for Google: `MicroZen.Auth.Google`). The packages are not on NuGet yet (#156).
 5. Add the following configuration variables either to your `appsettings.json` files or to an environment variable:
 
 `appsettings.json` format
@@ -95,10 +95,10 @@ For Google, install `MicroZen.Auth.Google` and call `AddMicroZenGoogle(grantType
 > `Dictionary<string, AuthorizationPolicy>` of named authorization policies
 > before the `grantTypes` parameter.
 
-> _**Supported today**_: the only provider package is `MicroZen.Auth.Cognito`, and
-> the only implemented grant types are `AuthorizationCode`,
-> `AuthorizationCodeWithPKCE`, `RefreshToken`, and `ClientCredentials`. Other providers and
-> grant types are on the roadmap - see the MicroZen steering `ecosystem.md`.
+> _**Supported today**_: provider packages exist for Cognito, Supabase, Entra,
+> Auth0 and Google. Which grant types each accepts differs (Supabase takes only
+> `AuthorizationCodeWithPKCE` and `RefreshToken`; Google has no `ClientCredentials`).
+> See each provider's README and the MicroZen steering `ecosystem.md`.
 
 # Provider Documentation
 
@@ -109,6 +109,8 @@ Below you can find information on getting setup with the specific OAuth2 Provide
 [Supabase](../MicroZen.Auth.Supabase/README.md)
 
 [Microsoft Entra](../MicroZen.Auth.Entra/README.md)
+
+[Auth0](../MicroZen.Auth.Auth0/README.md)
 
 [Google](../MicroZen.Auth.Google/README.md)
 

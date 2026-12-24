@@ -53,8 +53,8 @@ the example environment file and start the database before running the API:
 values consumed by Compose, the `ConnectionStrings__MicroZenDb` connection
 string (the connection string name is `MicroZenDb`, matching
 `static MicroZen.Data.Context.Variables.MicroZenConnectionString`), and the
-`MicroZen__*` OAuth2/Cognito settings read by
-`AddMicroZenCognito(...)` in `Program.cs`
+`MicroZen__*` OAuth2 settings read in `Program.cs`
+(`MicroZen__Provider` selects `cognito` or `supabase`)
 (`AuthorityUrl`, `APIKey`, and optional `Interval`).
 
 ### Development data seeding
