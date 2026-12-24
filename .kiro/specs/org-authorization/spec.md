@@ -4,12 +4,12 @@ Issue: MicroZenHub/MicroZen [#79](https://github.com/MicroZenHub/MicroZen/issues
 Also follows: #144 (merged, PR #146: `X-API-Key` authentication and `IAPIKeyClientResolver`).
 Follows: #47 (merged, PR #87: `[Authorize]` + auth middleware), #55 (merged, PR #96: soft-delete query filters), #136 (merged: explicit API key generation).
 Supersedes: `.kiro/specs/must-fix-79/spec.md`. That draft predates #46 and #55 and assumes a fixed-IV cipher. Where the two disagree, this file wins. The old file should be deleted or marked superseded in the implementing PR.
-Base checked: `origin/main` @ `ff2474a` (includes #146, the `X-API-Key` scheme). Spec updated 2026-12-23 to Bo's decisions (section 11).
+Base checked: `origin/main` @ `ff2474a` (includes #146, the `X-API-Key` scheme). Spec updated 2026-12-23 to Ben's decisions (section 11).
 Scope: `core/csharp/MicroZen.Api` (+ tests). .NET only. No `TargetFramework` change. No proto change.
 
 > SPEC ONLY. This document contains no production code changes.
 
-> **Decisions (Bo, 2026-12-23).** The app is not live: no backfill, no data migration, no deploy note, no lockout risk; data starts clean. No roles in #79: membership = full access (roles are issue [#145](https://github.com/MicroZenHub/MicroZen/issues/145)). Another organization's data returns `PermissionDenied`, not `NotFound`. 403 for Entra, Auth0 and Google is accepted. Q1 to Q9 are all decided (section 11).
+> **Decisions (Ben, 2026-12-23).** The app is not live: no backfill, no data migration, no deploy note, no lockout risk; data starts clean. No roles in #79: membership = full access (roles are issue [#145](https://github.com/MicroZenHub/MicroZen/issues/145)). Another organization's data returns `PermissionDenied`, not `NotFound`. 403 for Entra, Auth0 and Google is accepted. Q1 to Q9 are all decided (section 11).
 
 ---
 
@@ -312,7 +312,7 @@ Decided (Q8): another organization's data returns `PermissionDenied`, for every 
 
 Order of checks for a by-id call: identity (403) -> row exists (`NotFound`) -> membership (`PermissionDenied`) -> action. Nothing is changed before the membership check passes.
 
-Trade-off, accepted by Bo: a caller can tell "id exists in another org" from "id does not exist". The team does not want security through obscurity. Safety rests on the membership check, which has a test for every RPC (section 9).
+Trade-off, accepted by Ben: a caller can tell "id exists in another org" from "id does not exist". The team does not want security through obscurity. Safety rests on the membership check, which has a test for every RPC (section 9).
 
 Providers: Entra, Auth0 and Google users get 403 until each provider has a mapping to a Guid (2.3). Decided (Q9): accepted.
 
@@ -435,26 +435,26 @@ Required in the PR description and again in the PR's CI evidence:
 | R7 | Self-serve org creation lets any authenticated user create unlimited orgs. | Accepted (Q3). |
 | R8 | Behavior change on `UpsertOrganization` with unknown non-zero id (no longer creates). | Accepted (Q6); test documents it. |
 | R9 | Constructor changes break ~8 existing test classes. | `TenantTestKit` helper (4.5). |
-| R10 | Another tenant can learn that an id exists (`PermissionDenied` vs `NotFound`). | Accepted by Bo (Q8, section 6). Not a data leak: no data is returned. |
+| R10 | Another tenant can learn that an id exists (`PermissionDenied` vs `NotFound`). | Accepted by Ben (Q8, section 6). Not a data leak: no data is returned. |
 | R11 | N+1 / slow queries. | One SQL statement via IQueryable subquery for lists; one extra indexed lookup per by-id call; unique index on `UserId`; the join table already has `OrganizationUserId` indexed. |
 
 ---
 
-## 11. Decisions (Bo, 2026-12-23). No open questions remain.
+## 11. Decisions (Ben, 2026-12-23). No open questions remain.
 
-Bo answered Q1, Q4, Q8, Q9 directly and posted them on #79. Q2, Q3, Q5, Q6 took the recommended default; Bo did not change them. Q7 was closed by #144.
+Ben answered Q1, Q4, Q8, Q9 directly and posted them on #79. Q2, Q3, Q5, Q6 took the recommended default; Ben did not change them. Q7 was closed by #144.
 
 | # | Question | Status | Answer |
 | --- | --- | --- | --- |
-| Q1 | Who owns existing orgs on rollout; is "creator becomes only member" enough? | **DECIDED** (Bo) | The app is not live. No backfill, no data migration, no deploy note, no lockout risk. Data starts clean. The creator becomes the only member (4.7) until member-management RPCs exist. |
+| Q1 | Who owns existing orgs on rollout; is "creator becomes only member" enough? | **DECIDED** (Ben) | The app is not live. No backfill, no data migration, no deploy note, no lockout risk. Data starts clean. The creator becomes the only member (4.7) until member-management RPCs exist. |
 | Q2 | `OrganizationUser.Email` is required. If the token has no `email` claim? | **DECIDED** (default) | Create the row with an empty string; fill it in when member management arrives. |
 | Q3 | May any authenticated, mappable user create organizations? | **DECIDED** (default) | Yes (needed for bootstrap). Add per-user limits later if abused. |
-| Q4 | Roles (owner / admin / member) now? | **DECIDED** (Bo) | No. Membership = full access. Roles are issue [#145](https://github.com/MicroZenHub/MicroZen/issues/145), "Roles for organization members (owner / admin / member)". `// ROLES(#145)` markers show where they attach (3, 4.2, 4.4). The unused `Permission` enum stays as vocabulary for #145. |
+| Q4 | Roles (owner / admin / member) now? | **DECIDED** (Ben) | No. Membership = full access. Roles are issue [#145](https://github.com/MicroZenHub/MicroZen/issues/145), "Roles for organization members (owner / admin / member)". `// ROLES(#145)` markers show where they attach (3, 4.2, 4.4). The unused `Permission` enum stays as vocabulary for #145. |
 | Q5 | May a client in org A allow-list a credential from org B? | **DECIDED** (default) | No. The credential's client must be in the caller's orgs, else `PermissionDenied` (3.1). A real sharing feature would need its own invitation flow. |
 | Q6 | Does anything rely on `UpsertOrganization` with a non-zero, non-existent id creating an org? | **DECIDED** (default) | No. Non-zero unknown id -> `NotFound`. Check `MicroZen.Web` sends `Id = 0` for creates when implementing; a mismatch there is a web-side fix. |
 | Q7 | Fix the API-key path for `MicroZen.Core` polling? | **CLOSED by #144 / PR #146** | Done: `X-API-Key` scheme, `APIKeyAuthenticationHandler`, `IAPIKeyClientResolver`, `[Authorize(Policy = Constants.APIKeyAuthPolicy)]` on the two RPCs, each limited to the key's own client. #79 leaves them alone (4.6). |
-| Q8 | `NotFound` or `PermissionDenied` for cross-tenant by-id calls? | **DECIDED** (Bo) | `PermissionDenied` for every cross-tenant call. No security through obscurity (section 6). |
-| Q9 | Entra, Auth0, Google: 403 until an identity link table exists? | **DECIDED** (Bo) | Yes, 403 is acceptable. Separate issue per provider rollout (#71 to #73). |
+| Q8 | `NotFound` or `PermissionDenied` for cross-tenant by-id calls? | **DECIDED** (Ben) | `PermissionDenied` for every cross-tenant call. No security through obscurity (section 6). |
+| Q9 | Entra, Auth0, Google: 403 until an identity link table exists? | **DECIDED** (Ben) | Yes, 403 is acceptable. Separate issue per provider rollout (#71 to #73). |
 
 ---
 
