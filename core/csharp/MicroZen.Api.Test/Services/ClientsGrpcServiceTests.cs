@@ -57,9 +57,11 @@ public class ClientsGrpcServiceTests : IDisposable
 				Name = $"Client {i:D2}",
 				Type = ClientType.Api,
 				Description = $"Seeded client {i:D2}",
+				OrganizationId = 1,
 			});
 		}
 		await context.SaveChangesAsync();
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1);
 	}
 
 	private static ManyClientsRequest Request(int page, int skip) =>
@@ -71,7 +73,7 @@ public class ClientsGrpcServiceTests : IDisposable
 		// GIVEN 25 seeded API clients.
 		await SeedClientsAsync();
 		await using var context = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(context);
+		var service = TenantTestKit.ClientsService(context);
 
 		// WHEN the first page is requested with a page size of 10.
 		var response = await service.GetManyClients(Request(page: 1, skip: PageSize), new TestServerCallContext());
@@ -93,7 +95,7 @@ public class ClientsGrpcServiceTests : IDisposable
 		// GIVEN 25 seeded API clients.
 		await SeedClientsAsync();
 		await using var context = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(context);
+		var service = TenantTestKit.ClientsService(context);
 
 		// WHEN page 1 and page 2 are both requested with a page size of 10.
 		var page1 = await service.GetManyClients(Request(page: 1, skip: PageSize), new TestServerCallContext());
@@ -120,7 +122,7 @@ public class ClientsGrpcServiceTests : IDisposable
 		// GIVEN 25 seeded API clients.
 		await SeedClientsAsync();
 		await using var context = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(context);
+		var service = TenantTestKit.ClientsService(context);
 
 		// WHEN the final page (page 3, size 10) is requested.
 		var response = await service.GetManyClients(Request(page: 3, skip: PageSize), new TestServerCallContext());
@@ -140,7 +142,7 @@ public class ClientsGrpcServiceTests : IDisposable
 		// GIVEN 25 seeded API clients.
 		await SeedClientsAsync();
 		await using var context = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(context);
+		var service = TenantTestKit.ClientsService(context);
 
 		// WHEN no paging arguments are supplied (Page=0, Skip=0).
 		var response = await service.GetManyClients(Request(page: 0, skip: 0), new TestServerCallContext());
@@ -159,7 +161,7 @@ public class ClientsGrpcServiceTests : IDisposable
 		// GIVEN 25 seeded API clients.
 		await SeedClientsAsync();
 		await using var context = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(context);
+		var service = TenantTestKit.ClientsService(context);
 
 		// WHEN each page is requested in turn.
 		var page1 = await service.GetManyClients(Request(page: 1, skip: PageSize), new TestServerCallContext());

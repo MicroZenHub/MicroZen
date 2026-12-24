@@ -29,8 +29,15 @@ Backend - `core/csharp` holds `MicroZen.Core.sln` with three projects:
   - `Entities/` - EF Core entity types.
   - `Services/` - gRPC service implementations. The service classes are
     `[Authorize]`-protected (auth middleware wired in `Program.cs`), so every
-    service endpoint requires authentication. Per-organization tenant/ownership
-    isolation is not yet implemented (follow-up issue #79).
+    service endpoint requires authentication. Per-organization isolation (#79): the
+    caller's Guid `sub` maps to an `OrganizationUser`, and every user-facing read
+    goes through `ITenantAccessService` (`Security/Tenancy`). A by-id call on a
+    row in another organization is `PermissionDenied`; an id that exists nowhere is
+    `NotFound`. Membership is full access until roles land (#145). The two
+    `X-API-Key` RPCs are scoped to the key's own client instead (#146).
+  - `Security/Identity` - `ICallerIdentityResolver` (token `sub` -> user Guid; claims
+    overridable with `MicroZen:UserIdClaims`).
+  - `Security/Tenancy` - the tenant boundary (BLL) and `TenantDenial`.
   - `Security/APIKeys` - API key generation, validation, and the auth handler.
   - `Security/Encryption` - column encryption for sensitive data.
 - `MicroZen.Core` - provider-independent auth core (`Config/`, `State/`,

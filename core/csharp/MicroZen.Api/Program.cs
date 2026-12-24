@@ -11,6 +11,8 @@ using Microsoft.OpenApi.Models;
 using MicroZen.Api.Definitions;
 using MicroZen.Api.Security.APIKeys;
 using MicroZen.Api.Security.APIKeys.Attribute;
+using MicroZen.Api.Security.Identity;
+using MicroZen.Api.Security.Tenancy;
 using MicroZen.Api.Services;
 using MicroZen.Core.Api.Services;
 using MicroZen.Api.Context;
@@ -103,6 +105,9 @@ builder.Services.AddDbContext<DbContext, MicroZenContext>(options =>
 {
 	options.UseNpgsql(builder.Configuration.GetConnectionString(MicroZenConnectionString));
 });
+
+builder.Services.AddSingleton<ICallerIdentityResolver, CallerIdentityResolver>();
+builder.Services.AddScoped<ITenantAccessService, TenantAccessService>();
 
 var app = builder.Build();
 

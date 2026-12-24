@@ -71,6 +71,22 @@ public static class Functions
 				],
 			}
 		);
+		// Nothing creates memberships outside org creation, so seeded data is only visible to
+		// the developer whose token `sub` is configured here (#79).
+		var seedUserId = app.Configuration.GetValue<Guid?>("SeedDevData:UserId");
+		if (seedUserId is { } userId && userId != Guid.Empty)
+		{
+			var organization = microZenContext.Organizations.Local.First();
+			microZenContext.Add(new OrganizationUser()
+			{
+				UserId = userId,
+				Email = "dev@micro-zen.com",
+				Organizations = [organization],
+			});
+		}
+		else
+			app.Logger.LogWarning(
+				"SeedDevData:UserId is not set: the seeded organization has no members and will be invisible to every caller. Set it to your token's sub claim.");
 		microZenContext.SaveChanges();
 	}
 }

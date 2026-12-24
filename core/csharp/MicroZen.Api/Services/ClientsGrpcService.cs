@@ -8,6 +8,8 @@ using MicroZen.Api.Definitions;
 using MicroZen.Api.Entities;
 using MicroZen.Api.Entities.AuthCredentials;
 using MicroZen.Api.Security.APIKeys;
+using MicroZen.Api.Security.Identity;
+using MicroZen.Api.Security.Tenancy;
 using MicroZen.Grpc.V1;
 
 namespace MicroZen.Api.Services;
@@ -16,12 +18,14 @@ namespace MicroZen.Api.Services;
 /// The Clients gRPC/REST service.
 /// </summary>
 /// <param name="db"><see cref="MicroZenContext"/></param>
+/// <param name="caller">Resolves the calling user from the token.</param>
+/// <param name="tenants">The tenant boundary: user-facing client reads go through it.</param>
 /// <remarks>
 /// There is deliberately no class-level <c>[Authorize]</c>: ASP.NET combines class and method
 /// authorize attributes (all must pass), so the two API-key RPCs could not be reached with a key
 /// alone. Every other RPC carries its own <c>[Authorize]</c>; a test guards that none is missed.
 /// </remarks>
-public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGrpcService.ClientsGrpcServiceBase
+public class ClientsGrpcService(MicroZenContext db, ICallerIdentityResolver caller, ITenantAccessService tenants) : MicroZen.Grpc.V1.ClientsGrpcService.ClientsGrpcServiceBase
 {
 	/// <summary>
 	/// The default number of clients to return per page when the caller does not specify a page size.
@@ -32,6 +36,8 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 	[Authorize]
 	public override async Task<ManyClientsResponse> GetManyClients(ManyClientsRequest request, ServerCallContext context)
 	{
+		// Tenant check: ITenantAccessService.ClientsFor. Total and page share the same scoped query.
+		var scoped = tenants.ClientsFor(caller.RequireUserId(context));
 		var predicate = PredicateBuilder.New<Client>(true);
 		predicate.And(c => c.Type == request.Type);
 		if (!string.IsNullOrEmpty(request.SearchTerm))
@@ -50,8 +56,8 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 		var pageSize = request.Skip > 0 ? request.Skip : DefaultPageSize; // rows per page
 		var skip = (page - 1) * pageSize;
 
-		var total = await db.Clients.Where(predicate).CountAsync();
-		var clients = await db.Clients
+		var total = await scoped.Where(predicate).CountAsync();
+		var clients = await scoped
 			.Include(c => c.OAuth2Credentials)
 			.Include(c => c.AllowedClientOAuth2Credentials)
 			.Where(predicate)
@@ -75,15 +81,15 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 
 	/// <inheritdoc />
 	/// <exception cref="RpcException">Status.NotFound - Client not found.</exception>
-	// TODO - Add [Policy(typeof(Client), Permission.Read)] attribute to block access if user is not in the organization for this client
+	// Tenant check: ITenantAccessService.ClientsFor
 	[Authorize]
 	public override async Task<ClientMessage> GetClient(ClientRequest request, ServerCallContext context) =>
-		(await db.Clients
+		(await tenants.ClientsFor(caller.RequireUserId(context))
 			.Include(c => c.OAuth2Credentials)
 			.Include(c => c.AllowedClientOAuth2Credentials)
 			.FirstOrDefaultAsync(c => c.Id == request.Id)
 		)?.ToMessage() ??
-		throw new RpcException(new Status(StatusCode.NotFound, "Client not found."));
+		throw TenantDenial.For(await tenants.ClientExistsAsync(request.Id), "Client not found.");
 
 	/// <inheritdoc />
 	/// <remarks>
@@ -133,10 +139,14 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 	}
 
 	/// <inheritdoc />
-	// TODO - Add [Policy(typeof(Client), Permission.Create)] attribute to block access if user is not in the organization for this client
+	/// <exception cref="RpcException"><see cref="StatusCode.PermissionDenied"/> - Not a member of the organization.</exception>
 	[Authorize]
 	public override async Task<ClientMessage> CreateClient(ClientMessage request, ServerCallContext context)
 	{
+		var userId = caller.RequireUserId(context);
+		// Tenant check: the target organization must be one of the caller's. Same answer whether or not it exists.
+		if (!await tenants.IsMemberAsync(userId, request.OrganizationId))
+			throw new RpcException(new Status(StatusCode.PermissionDenied, "Not a member of the organization."));
 		var client = new Client()
 		{
 			Name = request.Name,
@@ -145,6 +155,8 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 			CreatedOn = DateTime.UtcNow,
 			ModifiedOn = DateTime.UtcNow,
 			OrganizationId = request.OrganizationId,
+			CreatedBy = userId,
+			ModifiedBy = userId,
 			OAuth2Credentials = request.OauthCredentials.Select(oAuthClientCredentials => new OAuth2ClientCredentials()
 			{
 				OAuth2GrantType = oAuthClientCredentials.GrantType,
@@ -161,17 +173,19 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 
 	/// <inheritdoc />
 	/// <exception cref="RpcException"><see cref="StatusCode.NotFound"/> - Client not found.</exception>
-	// TODO - Add [Policy(typeof(Client), Permission.Update)] attribute to block access if user is not in the organization for this client
+	// Tenant check: ITenantAccessService.ClientsFor. request.OrganizationId is ignored: a client cannot move between organizations.
 	[Authorize]
 	public override async Task<ClientMessage> UpdateClient(ClientMessage request, ServerCallContext context)
 	{
-		var client = await db.Clients.Include(c => c.OAuth2Credentials).FirstOrDefaultAsync(c => c.Id == request.Id);
+		var userId = caller.RequireUserId(context);
+		var client = await tenants.ClientsFor(userId).Include(c => c.OAuth2Credentials).FirstOrDefaultAsync(c => c.Id == request.Id);
 		if (client is null)
-			throw new RpcException(new Status(StatusCode.NotFound, "Client not found."));
+			throw TenantDenial.For(await tenants.ClientExistsAsync(request.Id), "Client not found.");
 		client.Name = request.Name;
 		client.Type = request.Type;
 		client.Description = request.Description;
 		client.ModifiedOn = DateTime.UtcNow;
+		client.ModifiedBy = userId;
 		// Reconcile incoming credentials against the client's current set. The
 		// add-vs-update split and the match key are domain rules of the client,
 		// so they live on the entity (BLL/domain layer), not here in the API
@@ -186,15 +200,17 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 
 
 	/// <inheritdoc />
-	// TODO - Add [Policy(typeof(Client), Permission.Manage)] attribute to block access if user is not in the organization for this client
+	// Tenant check: ITenantAccessService.ClientsFor, and each credential must belong to one of the caller's clients
+	// (allow-listing exposes that credential's secret through GetAllowedOAuthClientCredentials).
 	[Authorize]
 	public override async Task<AuthorizedClientsResponse> AuthorizeClients(AuthorizeClientsRequest request, ServerCallContext context)
 	{
-		var client = await db.Clients
+		var userId = caller.RequireUserId(context);
+		var client = await tenants.ClientsFor(userId)
 			.Include(c => c.AllowedClientOAuth2Credentials)
 			.FirstOrDefaultAsync(c => c.Id == request.Id);
 		if (client is null)
-			throw new RpcException(new Status(StatusCode.NotFound, "Client not found."));
+			throw TenantDenial.For(await tenants.ClientExistsAsync(request.Id), "Client not found.");
 
 		var authorizedCredentials = new List<OAuth2ClientCredentials>();
 		foreach (var authorizedClient in request.AuthorizedClients)
@@ -202,9 +218,11 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 			switch (authorizedClient.Type)
 			{
 				case CredentialsType.Oauth2:
-					var allowedClientAuthCredentials = await db.OAuth2ClientCredentials.FindAsync(authorizedClient.Id);
+					var credentialId = authorizedClient.Id;
+					var allowedClientAuthCredentials = await tenants.OAuth2CredentialsFor(userId)
+						.FirstOrDefaultAsync(cred => cred.Id == credentialId);
 					if (allowedClientAuthCredentials is null)
-						throw new RpcException(new Status(StatusCode.NotFound, "Auth Credentials not found."));
+						throw TenantDenial.For(await tenants.CredentialExistsAsync(credentialId), "Auth Credentials not found.");
 					client.AllowedClientOAuth2Credentials.Add(allowedClientAuthCredentials);
 					authorizedCredentials.Add(allowedClientAuthCredentials);
 					break;
@@ -226,15 +244,15 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 	}
 
 	/// <inheritdoc />
-	// TODO - Add [Policy(typeof(Client), Permission.Manage)] attribute to block access if user is not in the organization for this client
+	// Tenant check: ITenantAccessService.ClientsFor
 	[Authorize]
 	public override async Task<EmptyResponse> DisallowClients(DisallowClientsRequest request, ServerCallContext context)
 	{
-		var client = await db.Clients
+		var client = await tenants.ClientsFor(caller.RequireUserId(context))
 			.Include(c => c.AllowedClientOAuth2Credentials)
 			.FirstOrDefaultAsync(c => c.Id == request.Id);
 		if (client is null)
-			throw new RpcException(new Status(StatusCode.NotFound, "Client not found."));
+			throw TenantDenial.For(await tenants.ClientExistsAsync(request.Id), "Client not found.");
 
 		foreach (var disallowedClient in request.DisallowedClients)
 		{
@@ -250,16 +268,18 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 
 	/// <inheritdoc />
 	/// <exception cref="RpcException"><see cref="StatusCode.NotFound"/> - Client not found.</exception>
-	// TODO - Add [Policy(typeof(Client), Permission.Delete)] attribute to block access if user is not in the organization for this client
+	// Tenant check: ITenantAccessService.ClientsFor (FindAsync would bypass both the tenant and soft-delete filters)
 	[Authorize]
 	public override async Task<DeleteClientResponse> DeleteClient(DeleteClientRequest request, ServerCallContext context)
 	{
-		var client = await db.Clients.FindAsync(request.Id);
+		var userId = caller.RequireUserId(context);
+		var client = await tenants.ClientsFor(userId).FirstOrDefaultAsync(c => c.Id == request.Id);
 		if (client is null)
-			throw new RpcException(new Status(StatusCode.NotFound, "Client not found."));
+			throw TenantDenial.For(await tenants.ClientExistsAsync(request.Id), "Client not found.");
 		client.ModifiedOn = DateTime.UtcNow;
 		client.DeletedOn = DateTime.UtcNow;
-		// TODO - Assign client.DeletedBy from User ID claims
+		client.ModifiedBy = userId;
+		client.DeletedBy = userId;
 		db.Clients.Update(client);
 		await db.SaveChangesAsync();
 

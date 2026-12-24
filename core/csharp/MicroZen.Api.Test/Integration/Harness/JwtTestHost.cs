@@ -46,6 +46,9 @@ public sealed class JwtTestHost : IAsyncDisposable
 {
 	public const string ProtectedPath = "/protected";
 
+	/// <summary>Echoes what the real <c>ICallerIdentityResolver</c> makes of the validated principal (#79).</summary>
+	public const string WhoAmIPath = "/whoami";
+
 	private readonly WebApplication _app;
 	private readonly CoreState _state;
 
@@ -100,6 +103,8 @@ public sealed class JwtTestHost : IAsyncDisposable
 		app.UseAuthentication();
 		app.UseAuthorization();
 		app.MapGet(ProtectedPath, () => "ok").RequireAuthorization();
+		var resolver = new MicroZen.Api.Security.Identity.CallerIdentityResolver(builder.Configuration);
+		app.MapGet(WhoAmIPath, (Microsoft.AspNetCore.Http.HttpContext http) => resolver.GetUserId(http.User)?.ToString() ?? "null").RequireAuthorization();
 		await app.StartAsync();
 		return new JwtTestHost(app, state);
 	}
@@ -121,6 +126,16 @@ public sealed class JwtTestHost : IAsyncDisposable
 		if (bearerToken is not null)
 			request.Headers.Authorization = new AuthenticationHeaderValue(scheme, bearerToken);
 		return Client.SendAsync(request);
+	}
+
+	/// <summary>The user id the resolver extracts from a validated token, or "null" when unmappable.</summary>
+	public async Task<string> WhoAmIAsync(string bearerToken)
+	{
+		using var request = new HttpRequestMessage(HttpMethod.Get, WhoAmIPath);
+		request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+		var response = await Client.SendAsync(request);
+		response.EnsureSuccessStatusCode();
+		return await response.Content.ReadAsStringAsync();
 	}
 
 	public async ValueTask DisposeAsync()

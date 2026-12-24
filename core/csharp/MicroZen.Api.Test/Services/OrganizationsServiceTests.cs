@@ -39,7 +39,7 @@ public class OrganizationsServiceTests : IDisposable
 	{
 		// GIVEN a service over a fresh in-memory context and two create requests.
 		await using var db = new MicroZenContext(_options);
-		var service = new OrganizationsService(db);
+		var service = TenantTestKit.OrganizationsService(db);
 
 		var first = new OrganizationMessage
 		{
@@ -92,10 +92,13 @@ public class OrganizationsServiceTests : IDisposable
 		// GIVEN two organizations with names of differing case.
 		await using var db = new MicroZenContext(_options);
 		await db.Organizations.AddRangeAsync(
-			new Organization { Name = "Acme Corp" },
-			new Organization { Name = "Globex" });
+			new Organization { Id = 1, Name = "Acme Corp" },
+			new Organization { Id = 2, Name = "Globex" });
 		await db.SaveChangesAsync();
-		var service = new OrganizationsService(db);
+		// #79: the default caller belongs to both organizations.
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1);
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 2);
+		var service = TenantTestKit.OrganizationsService(db);
 
 		// WHEN searching with a different case ("acme" vs "Acme Corp").
 		var response = await service.GetOrganizations(
@@ -113,10 +116,13 @@ public class OrganizationsServiceTests : IDisposable
 		// GIVEN an organization whose name contains the substring "orp".
 		await using var db = new MicroZenContext(_options);
 		await db.Organizations.AddRangeAsync(
-			new Organization { Name = "Acme Corp" },
-			new Organization { Name = "Globex" });
+			new Organization { Id = 1, Name = "Acme Corp" },
+			new Organization { Id = 2, Name = "Globex" });
 		await db.SaveChangesAsync();
-		var service = new OrganizationsService(db);
+		// #79: the default caller belongs to both organizations.
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1);
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 2);
+		var service = TenantTestKit.OrganizationsService(db);
 
 		// WHEN searching for the substring "orp".
 		var response = await service.GetOrganizations(
@@ -134,10 +140,13 @@ public class OrganizationsServiceTests : IDisposable
 		// GIVEN seeded organizations.
 		await using var db = new MicroZenContext(_options);
 		await db.Organizations.AddRangeAsync(
-			new Organization { Name = "Acme Corp" },
-			new Organization { Name = "Globex" });
+			new Organization { Id = 1, Name = "Acme Corp" },
+			new Organization { Id = 2, Name = "Globex" });
 		await db.SaveChangesAsync();
-		var service = new OrganizationsService(db);
+		// #79: the default caller belongs to both organizations.
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1);
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 2);
+		var service = TenantTestKit.OrganizationsService(db);
 
 		// WHEN searching for a term that matches no organization name.
 		var response = await service.GetOrganizations(
@@ -156,10 +165,13 @@ public class OrganizationsServiceTests : IDisposable
 		// GIVEN two seeded organizations.
 		await using var db = new MicroZenContext(_options);
 		await db.Organizations.AddRangeAsync(
-			new Organization { Name = "Acme Corp" },
-			new Organization { Name = "Globex" });
+			new Organization { Id = 1, Name = "Acme Corp" },
+			new Organization { Id = 2, Name = "Globex" });
 		await db.SaveChangesAsync();
-		var service = new OrganizationsService(db);
+		// #79: the default caller belongs to both organizations.
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1);
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 2);
+		var service = TenantTestKit.OrganizationsService(db);
 
 		// WHEN the search term is null or empty (no filter applied).
 		var request = new MultipleOrganizationsRequest();

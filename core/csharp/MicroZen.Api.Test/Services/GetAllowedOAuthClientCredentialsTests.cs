@@ -41,6 +41,9 @@ public class GetAllowedOAuthClientCredentialsTests : IDisposable
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase(databaseName: $"GetAllowedOAuthClientCredentialsTests_{Guid.NewGuid():N}")
 			.Options;
+
+		// #79: the default caller is a member of organization 1, which owns the clients these tests seed.
+		TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1).GetAwaiter().GetResult();
 	}
 
 	private static Client NewClient(string name) => new()
@@ -82,7 +85,7 @@ public class GetAllowedOAuthClientCredentialsTests : IDisposable
 
 		// WHEN asking for Client A's allowed credentials.
 		await using var readContext = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(readContext);
+		var service = TenantTestKit.ClientsService(readContext);
 		var response = await service.GetAllowedOAuthClientCredentials(
 			new ClientRequest { Id = clientAId }, TestServerCallContext.Create(clientAId));
 
@@ -109,7 +112,7 @@ public class GetAllowedOAuthClientCredentialsTests : IDisposable
 
 		// WHEN asking for its allowed credentials.
 		await using var readContext = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(readContext);
+		var service = TenantTestKit.ClientsService(readContext);
 		var response = await service.GetAllowedOAuthClientCredentials(
 			new ClientRequest { Id = clientId }, TestServerCallContext.Create(clientId));
 
@@ -122,7 +125,7 @@ public class GetAllowedOAuthClientCredentialsTests : IDisposable
 	{
 		// GIVEN an empty database (no client with the requested Id).
 		await using var readContext = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(readContext);
+		var service = TenantTestKit.ClientsService(readContext);
 
 		// WHEN asking for a client that does not exist.
 		var exception = await ThrowsAsync<RpcException>(() =>
@@ -151,7 +154,7 @@ public class GetAllowedOAuthClientCredentialsTests : IDisposable
 
 		// WHEN the A-key caller asks for B's allowed credentials.
 		await using var readContext = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(readContext);
+		var service = TenantTestKit.ClientsService(readContext);
 		var exception = await ThrowsAsync<RpcException>(() =>
 			service.GetAllowedOAuthClientCredentials(
 				new ClientRequest { Id = clientBId }, TestServerCallContext.Create(clientAId)));
@@ -175,7 +178,7 @@ public class GetAllowedOAuthClientCredentialsTests : IDisposable
 
 		// WHEN its credentials are requested.
 		await using var readContext = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(readContext);
+		var service = TenantTestKit.ClientsService(readContext);
 		var exception = await ThrowsAsync<RpcException>(() =>
 			service.GetAllowedOAuthClientCredentials(
 				new ClientRequest { Id = clientId }, TestServerCallContext.Create()));

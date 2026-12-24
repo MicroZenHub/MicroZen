@@ -6,6 +6,8 @@ using MicroZen.Api.Context;
 using MicroZen.Grpc.V1;
 using LinqKit;
 using MicroZen.Api.Entities;
+using MicroZen.Api.Security.Identity;
+using MicroZen.Api.Security.Tenancy;
 
 namespace MicroZen.Api.Services;
 
@@ -13,21 +15,23 @@ namespace MicroZen.Api.Services;
 /// The Organizations gRPC/REST service.
 /// </summary>
 /// <param name="db"><see cref="MicroZenContext"/></param>
+/// <param name="caller">Resolves the calling user from the token.</param>
+/// <param name="tenants">The tenant boundary: every organization read goes through it.</param>
 [Authorize]
-public class OrganizationsService(MicroZenContext db) : OrganizationsGrpcService.OrganizationsGrpcServiceBase
+public class OrganizationsService(MicroZenContext db, ICallerIdentityResolver caller, ITenantAccessService tenants) : OrganizationsGrpcService.OrganizationsGrpcServiceBase
 {
 	/// <inheritdoc />
-	// TODO - Add [Policy(typeof(Organization), Permission.Manage)] attribute to block access if user is not in the organization for this client
+	// Tenant check: ITenantAccessService.OrganizationsFor
 	public override async Task<OrganizationMessage> GetOrganization(GetOrganizationRequest request, ServerCallContext context) =>
 		// FirstOrDefaultAsync (not FindAsync): the global DeletedOn == null query filter
 		// is only applied to composable LINQ queries. FindAsync is a key lookup that
 		// short-circuits on the change tracker and bypasses the filter, so a soft-deleted
 		// org would still be returned here. Query instead so #55 is actually fixed.
-		(await db.Organizations.FirstOrDefaultAsync(o => o.Id == request.Id))?.ToMessage() ??
-		throw new RpcException(new Status(StatusCode.NotFound, "Organization not found"));
+		(await tenants.OrganizationsFor(caller.RequireUserId(context)).FirstOrDefaultAsync(o => o.Id == request.Id))?.ToMessage() ??
+		throw TenantDenial.For(await tenants.OrganizationExistsAsync(request.Id), "Organization not found");
 
 	/// <inheritdoc />
-	// TODO - Add [Policy(typeof(Organization), Permission.Manage)] attribute to block access if user is not in the organization for this client
+	// Tenant check: ITenantAccessService.OrganizationsFor
 	public override async Task<MultipleOrganizationsResponse> GetOrganizations(MultipleOrganizationsRequest request, ServerCallContext context)
 	{
 		var predicate = PredicateBuilder.New<Organization>(true);
@@ -41,7 +45,7 @@ public class OrganizationsService(MicroZenContext db) : OrganizationsGrpcService
 			var searchTerm = request.SearchTerm.ToLower();
 			predicate.And(o => o.Name.ToLower().Contains(searchTerm));
 		}
-		var organizations = await db.Organizations
+		var organizations = await tenants.OrganizationsFor(caller.RequireUserId(context))
 			.Where(predicate)
 			.Select(o => o.ToMessage())
 			.ToListAsync();
@@ -51,47 +55,40 @@ public class OrganizationsService(MicroZenContext db) : OrganizationsGrpcService
 	}
 
 	/// <inheritdoc />
+	/// <remarks>
+	/// Id 0 creates an organization and makes the caller its first member. A non-zero Id updates
+	/// only an organization the caller belongs to; an organization of another tenant is PermissionDenied and an unknown id is NotFound (it never creates).
+	/// </remarks>
+	// Tenant check: ITenantAccessService.OrganizationsFor / CreateOrganizationAsync
 	public override async Task<OrganizationMessage> UpsertOrganization(OrganizationMessage request, ServerCallContext context)
 	{
-		if (await db.Organizations.AnyAsync(o => o.Id == request.Id))
-		{
-			// FirstOrDefaultAsync (not FindAsync) so the global DeletedOn == null filter
-			// applies consistently with the AnyAsync gate above. FindAsync is a key lookup
-			// that bypasses query filters; keeping both on the same filtered query path
-			// prevents the gate and the load from ever disagreeing about visibility.
-			var organization = await db.Organizations.FirstOrDefaultAsync(o => o.Id == request.Id);
-			if (organization is null)
-				throw new RpcException(new Status(StatusCode.NotFound, $"No Organization found for Id {request.Id}"));
-			organization.Name = request.Name;
-			organization.Description = request.Description;
-			organization.AvatarUrl = request.AvatarUrl;
-			organization.WebsiteUrl = request.WebsiteUrl;
-			organization.ModifiedOn = DateTime.UtcNow;
-			await db.SaveChangesAsync();
-			return organization.ToMessage();
-		}
-		else
-		{
-			var organization = new Organization(request)
-			{
-				Name = request.Name,
-				CreatedOn = DateTime.UtcNow,
-				ModifiedOn = DateTime.UtcNow
-			};
-			await db.Organizations.AddAsync(organization);
-			await db.SaveChangesAsync();
-			return organization.ToMessage();
-		}
+		var userId = caller.RequireUserId(context);
+		if (request.Id == 0)
+			return (await tenants.CreateOrganizationAsync(userId, caller.GetEmail(context), request)).ToMessage();
+
+		var organization = await tenants.OrganizationsFor(userId).FirstOrDefaultAsync(o => o.Id == request.Id);
+		if (organization is null)
+			throw TenantDenial.For(await tenants.OrganizationExistsAsync(request.Id), $"No Organization found for Id {request.Id}");
+		organization.Name = request.Name;
+		organization.Description = request.Description;
+		organization.AvatarUrl = request.AvatarUrl;
+		organization.WebsiteUrl = request.WebsiteUrl;
+		organization.ModifiedOn = DateTime.UtcNow;
+		organization.ModifiedBy = userId;
+		await db.SaveChangesAsync();
+		return organization.ToMessage();
 	}
 
 	/// <inheritdoc />
+	// Tenant check: ITenantAccessService.OrganizationsFor (FindAsync would bypass the tenant predicate)
 	public override async Task<DisableOrganizationResponse> DisableOrganization(DisableOrganizationRequest request, ServerCallContext context)
 	{
-		var organization = await db.Organizations.FindAsync(request.Id);
+		var userId = caller.RequireUserId(context);
+		var organization = await tenants.OrganizationsFor(userId).FirstOrDefaultAsync(o => o.Id == request.Id);
 		if (organization is null)
-			throw new RpcException(new Status(StatusCode.NotFound,
-				$"No Organization found for Id {request.Id}"));
+			throw TenantDenial.For(await tenants.OrganizationExistsAsync(request.Id), $"No Organization found for Id {request.Id}");
 		organization.DeletedOn = DateTime.UtcNow;
+		organization.DeletedBy = userId;
 		await db.SaveChangesAsync();
 
 		return new DisableOrganizationResponse()
@@ -102,19 +99,21 @@ public class OrganizationsService(MicroZenContext db) : OrganizationsGrpcService
 	}
 
 	/// <inheritdoc />
+	// Tenant check: ITenantAccessService.OrganizationsForIncludingDeleted
 	public override async Task<OrganizationMessage> EnableOrganization(EnableOrganizationRequest request, ServerCallContext context)
 	{
 		// The org being re-enabled is, by definition, soft-deleted, so the global
-		// DeletedOn == null query filter would hide it. Opt out with IgnoreQueryFilters()
-		// so the undelete path can load it. FindAsync does not compose with
-		// IgnoreQueryFilters, so this uses a filtered-out FirstOrDefaultAsync instead.
-		var organization = await db.Organizations
-			.IgnoreQueryFilters()
+		// DeletedOn == null query filter would hide it; the tenant service opts out of
+		// the filters and re-applies the membership check by hand.
+		var userId = caller.RequireUserId(context);
+		var organization = await tenants.OrganizationsForIncludingDeleted(userId)
 			.FirstOrDefaultAsync(o => o.Id == request.Id);
 		if (organization is null)
-			throw new RpcException(new Status(StatusCode.NotFound,
-				$"No Organization found for Id {request.Id}"));
+			throw TenantDenial.For(await tenants.OrganizationExistsAsync(request.Id, includeDeleted: true), $"No Organization found for Id {request.Id}");
 		organization.DeletedOn = null;
+		organization.DeletedBy = null;
+		organization.ModifiedOn = DateTime.UtcNow;
+		organization.ModifiedBy = userId;
 		await db.SaveChangesAsync();
 
 		return organization.ToMessage();

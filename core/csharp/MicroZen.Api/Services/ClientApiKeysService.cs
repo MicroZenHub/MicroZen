@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using MicroZen.Api.Context;
 using MicroZen.Api.Entities;
 using MicroZen.Api.Security.APIKeys;
+using MicroZen.Api.Security.Identity;
+using MicroZen.Api.Security.Tenancy;
 using MicroZen.Grpc.Entities;
 
 namespace MicroZen.Api.Services;
@@ -13,20 +15,27 @@ namespace MicroZen.Api.Services;
 /// The ClientApiKeys gRPC/REST service.
 /// </summary>
 /// <param name="db"><see cref="MicroZenContext"/></param>
+/// <param name="caller">Resolves the calling user from the token.</param>
+/// <param name="tenants">The tenant boundary: every client and key read goes through it.</param>
 [Authorize]
-public class ClientApiKeysService(MicroZenContext db) : ClientApiKeysGrpcService.ClientApiKeysGrpcServiceBase
+public class ClientApiKeysService(MicroZenContext db, ICallerIdentityResolver caller, ITenantAccessService tenants) : ClientApiKeysGrpcService.ClientApiKeysGrpcServiceBase
 {
 	/// <inheritdoc />
+	/// <exception cref="RpcException"><see cref="StatusCode.PermissionDenied"/> - The client belongs to another organization. <see cref="StatusCode.NotFound"/> - no such client.</exception>
 	public override async Task<RequestClientApiKeyResponse> RequestClientApiKey(RequestClientApiKeyRequest request, ServerCallContext context)
 	{
+		var userId = caller.RequireUserId(context);
+		// Tenant check: ITenantAccessService.ClientsFor
+		if (!await tenants.ClientsFor(userId).AnyAsync(c => c.Id == request.ClientId))
+			throw TenantDenial.For(await tenants.ClientExistsAsync(request.ClientId), "Client not found.");
 		var clientApiKey = new ClientAPIKey()
 		{
 			ApiKey = APIKeyGenerator.GenerateAPIKey(),
 			ClientId = request.ClientId,
 			ExpiresOn = request.ExpiresOn.ToDateTime(),
 			ModifiedOn = DateTime.UtcNow,
-			// TODO: Get UserID from Claims and populate CreatedBy if not APIAuth
-			// TODO: Get UserID from Claims and populate ModifiedBy if not APIAuth
+			CreatedBy = userId,
+			ModifiedBy = userId,
 		};
 		await db.ClientAPIKeys.AddAsync(clientApiKey);
 		await db.SaveChangesAsync();
@@ -41,12 +50,14 @@ public class ClientApiKeysService(MicroZenContext db) : ClientApiKeysGrpcService
 	/// <exception cref="RpcException"><see cref="StatusCode.NotFound"/> gRPC Exception thrown if API Key is not found</exception>
 	public override async Task<UpdateClientApiKeyResponse> UpdateClientApiKey(UpdateClientApiKeyRequest request, ServerCallContext context)
 	{
-		var existingClientAPIKey = await db.ClientAPIKeys.WhereValid().FirstOrDefaultAsync(x => x.ApiKey == request.ApiKey);
+		var userId = caller.RequireUserId(context);
+		// Tenant check: ITenantAccessService.ApiKeysFor
+		var existingClientAPIKey = await tenants.ApiKeysFor(userId).FirstOrDefaultAsync(x => x.ApiKey == request.ApiKey);
 		if (existingClientAPIKey is null)
-			throw new RpcException(new Status(StatusCode.NotFound, "API Key not found"));
+			throw TenantDenial.For(await tenants.ApiKeyExistsAsync(request.ApiKey), "API Key not found");
 		existingClientAPIKey.ExpiresOn = request.ExpiresOn.ToDateTime();
 		existingClientAPIKey.ModifiedOn = DateTime.UtcNow;
-		// TODO: Get UserID from Claims and populate ModifiedBy if not APIAuth
+		existingClientAPIKey.ModifiedBy = userId;
 		db.Update(existingClientAPIKey);
 		await db.SaveChangesAsync();
 
@@ -62,12 +73,14 @@ public class ClientApiKeysService(MicroZenContext db) : ClientApiKeysGrpcService
 	/// <exception cref="RpcException"><see cref="StatusCode.NotFound"/> gRPC Exception thrown if API Key is not found</exception>
 	public override async Task<DisableClientApiKeyResponse> DisableClientApiKey(DisableClientApiKeyRequest request, ServerCallContext context)
 	{
-		var existingClientAPIKey = await db.ClientAPIKeys.WhereValid().FirstOrDefaultAsync(x => x.ApiKey == request.ApiKey);
+		var userId = caller.RequireUserId(context);
+		// Tenant check: ITenantAccessService.ApiKeysFor
+		var existingClientAPIKey = await tenants.ApiKeysFor(userId).FirstOrDefaultAsync(x => x.ApiKey == request.ApiKey);
 		if (existingClientAPIKey is null)
-			throw new RpcException(new Status(StatusCode.NotFound, "API Key not found"));
+			throw TenantDenial.For(await tenants.ApiKeyExistsAsync(request.ApiKey), "API Key not found");
 		existingClientAPIKey.ExpiresOn = DateTime.UtcNow;
 		existingClientAPIKey.DeletedOn = DateTime.UtcNow;
-		// TODO: Set DeletedBy once we can get the UserID from Claims
+		existingClientAPIKey.DeletedBy = userId;
 		db.Update(existingClientAPIKey);
 		await db.SaveChangesAsync();
 		return new DisableClientApiKeyResponse()

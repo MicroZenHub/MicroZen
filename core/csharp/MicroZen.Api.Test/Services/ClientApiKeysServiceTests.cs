@@ -20,6 +20,10 @@ public class ClientApiKeysServiceTests : IDisposable
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase(databaseName: $"ClientApiKeysServiceTests_{Guid.NewGuid():N}")
 			.Options;
+
+		// #79: the default caller is a member of organization 1, which owns the clients these tests seed.
+		TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1).GetAwaiter().GetResult();
+		TenantTestKit.SeedClientsAsync(_options, 1, 1, 7).GetAwaiter().GetResult();
 	}
 
 	// RequestClientApiKey --------------------------------------------------
@@ -29,7 +33,7 @@ public class ClientApiKeysServiceTests : IDisposable
 	{
 		// GIVEN a client requesting an API key
 		await using var context = new MicroZenContext(_options);
-		var service = new ClientApiKeysService(context);
+		var service = TenantTestKit.ApiKeysService(context);
 		var request = new RequestClientApiKeyRequest() { ClientId = 7, ExpiresOn = DateTime.UtcNow.AddDays(30).ToTimestamp() };
 
 		// WHEN the key is requested
@@ -70,7 +74,7 @@ public class ClientApiKeysServiceTests : IDisposable
 			DeletedOn = DateTime.UtcNow,
 		});
 		await context.SaveChangesAsync();
-		var service = new ClientApiKeysService(context);
+		var service = TenantTestKit.ApiKeysService(context);
 		var request = new UpdateClientApiKeyRequest()
 		{
 			ApiKey = apiKey,
@@ -95,7 +99,7 @@ public class ClientApiKeysServiceTests : IDisposable
 			ExpiresOn = new DateTime(1979, 1, 1),
 		});
 		await context.SaveChangesAsync();
-		var service = new ClientApiKeysService(context);
+		var service = TenantTestKit.ApiKeysService(context);
 		var request = new UpdateClientApiKeyRequest()
 		{
 			ApiKey = apiKey,
@@ -115,7 +119,7 @@ public class ClientApiKeysServiceTests : IDisposable
 		await using var context = new MicroZenContext(_options);
 		context.ClientAPIKeys.Add(new ClientAPIKey() { ClientId = 1, ApiKey = apiKey });
 		await context.SaveChangesAsync();
-		var service = new ClientApiKeysService(context);
+		var service = TenantTestKit.ApiKeysService(context);
 		var newExpiry = DateTime.UtcNow.AddDays(30);
 		var request = new UpdateClientApiKeyRequest()
 		{
@@ -150,7 +154,7 @@ public class ClientApiKeysServiceTests : IDisposable
 			DeletedOn = DateTime.UtcNow,
 		});
 		await context.SaveChangesAsync();
-		var service = new ClientApiKeysService(context);
+		var service = TenantTestKit.ApiKeysService(context);
 		var request = new DisableClientApiKeyRequest() { ApiKey = apiKey };
 
 		// WHEN a disable is attempted THEN it is rejected as NotFound (no re-stamp)
@@ -166,7 +170,7 @@ public class ClientApiKeysServiceTests : IDisposable
 		await using var context = new MicroZenContext(_options);
 		context.ClientAPIKeys.Add(new ClientAPIKey() { ClientId = 1, ApiKey = apiKey });
 		await context.SaveChangesAsync();
-		var service = new ClientApiKeysService(context);
+		var service = TenantTestKit.ApiKeysService(context);
 		var request = new DisableClientApiKeyRequest() { ApiKey = apiKey };
 
 		// WHEN the key is disabled

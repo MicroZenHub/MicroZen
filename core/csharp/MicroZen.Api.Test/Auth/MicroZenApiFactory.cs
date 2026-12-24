@@ -30,6 +30,12 @@ public class MicroZenApiFactory : WebApplicationFactory<Program>
 	/// </summary>
 	public const string AuthenticateHeader = "X-Test-Authenticated";
 
+	/// <summary>
+	/// When present on an authenticated request, its value becomes the <c>sub</c> / NameIdentifier
+	/// claim (#79 tenancy tests). Absent, the caller is the non-Guid "test-user".
+	/// </summary>
+	public const string SubjectHeader = "X-Test-Sub";
+
 	private readonly string _databaseName = $"MicroZenApiFactory_{Guid.NewGuid():N}";
 
 	public MicroZenApiFactory()
@@ -122,7 +128,11 @@ public class TestAuthHandler(
 			return Task.FromResult(AuthenticateResult.NoResult());
 
 		// Carries the default required scope (#109) so these tests keep exercising the services, not the scope policy.
-		var claims = new[] { new Claim(ClaimTypes.NameIdentifier, "test-user"), new Claim("scope", "api/read") };
+		var subject = Request.Headers.TryGetValue(MicroZenApiFactory.SubjectHeader, out var sub) ? sub.ToString() : "test-user";
+		var claims = new[]
+		{
+			new Claim(ClaimTypes.NameIdentifier, subject), new Claim("sub", subject), new Claim("scope", "api/read")
+		};
 		var identity = new ClaimsIdentity(claims, SchemeName);
 		var principal = new ClaimsPrincipal(identity);
 		var ticket = new AuthenticationTicket(principal, SchemeName);
