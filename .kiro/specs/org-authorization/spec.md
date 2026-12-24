@@ -1,12 +1,15 @@
 # Spec: #79 - Per-organization authorization for Clients, Organizations, OrganizationUsers
 
 Issue: MicroZenHub/MicroZen [#79](https://github.com/MicroZenHub/MicroZen/issues/79)
+Also follows: #144 (merged, PR #146: `X-API-Key` authentication and `IAPIKeyClientResolver`).
 Follows: #47 (merged, PR #87: `[Authorize]` + auth middleware), #55 (merged, PR #96: soft-delete query filters), #136 (merged: explicit API key generation).
 Supersedes: `.kiro/specs/must-fix-79/spec.md`. That draft predates #46 and #55 and assumes a fixed-IV cipher. Where the two disagree, this file wins. The old file should be deleted or marked superseded in the implementing PR.
-Base checked: `origin/main` @ `16d19ee`.
+Base checked: `origin/main` @ `ff2474a` (includes #146, the `X-API-Key` scheme). Spec updated 2026-12-23 to Bo's decisions (section 11).
 Scope: `core/csharp/MicroZen.Api` (+ tests). .NET only. No `TargetFramework` change. No proto change.
 
 > SPEC ONLY. This document contains no production code changes.
+
+> **Decisions (Bo, 2026-12-23).** The app is not live: no backfill, no data migration, no deploy note, no lockout risk; data starts clean. No roles in #79: membership = full access (roles are issue [#145](https://github.com/MicroZenHub/MicroZen/issues/145)). Another organization's data returns `PermissionDenied`, not `NotFound`. 403 for Entra, Auth0 and Google is accepted. Q1 to Q9 are all decided (section 11).
 
 ---
 
@@ -39,11 +42,11 @@ What exists today for the "policy" idea (the issue says it does not exist; a stu
 Facts checked in code that shape the design:
 
 1. **`OrganizationUser.UserId` is NOT encrypted.** The entity says `[EncryptColumn] public Guid UserId`, but `ModelBuilderExtension.UseEncryption` skips every property whose `ClrType != typeof(string)`. The model snapshot has `b.Property<Guid>("UserId")`. So `UserId` is a plain `uuid` column and equality lookups work. Issue blocker 3 does not apply. Do not hand-roll an encrypted-lookup path. `Email`, `FirstName`, `LastName` are encrypted strings with a random IV (#46), so they cannot be queried by equality. Never key tenancy on them.
-2. **Nothing creates an `OrganizationUser`.** `grep "new OrganizationUser"` finds no non-test construction, `CreateOrganizationUser` / `UpdateOrganizationUser` / `RemoveOrganizationUser` exist in `organization-user.proto` but `OrganizationUsersService` overrides only `GetOrganizationUsers` (the others return gRPC `Unimplemented` from the base class), and `Functions.MigrateAndSeedDevDataOnStart` seeds an org + client with **no** members. Today there are zero memberships anywhere. Enforcing this check without a bootstrap and a data backfill locks every user out. See 4.7 and section 8.
+2. **Nothing creates an `OrganizationUser`.** `grep "new OrganizationUser"` finds no non-test construction, `CreateOrganizationUser` / `UpdateOrganizationUser` / `RemoveOrganizationUser` exist in `organization-user.proto` but `OrganizationUsersService` overrides only `GetOrganizationUsers` (the others return gRPC `Unimplemented` from the base class), and `Functions.MigrateAndSeedDevDataOnStart` seeds an org + client with **no** members. Today there are zero memberships anywhere. Enforcing this check needs a bootstrap so a new user can create the first org. See 4.7. There is no existing data to migrate (the app is not live, Q1).
 3. **The API only accepts user tokens.** `Program.cs` calls `AddMicroZenCognito(policies, OAuth2GrantType.AuthorizationCodeWithPKCE)`. `CognitoAuthProvider` routes that to `AddAuthorizationCodeJwtBearer` -> `LazyBearer.Configure(..., machineToken: false, ...)`, and `TokenUse.Require` rejects any token whose `sub` is empty or equals `client_id`. A Cognito client-credentials token never reaches a service method on this API.
-4. **The `X-API-Key` path to the authority is not wired.** `MicroZen.Core.Initialization.AddMicroZenCore` sends only an `X-API-Key` header when it polls `GetClientIdFromApiKey` and `GetAllowedOAuthClientCredentials`. Program.cs registers `Constants.APIKeyAuthPolicy` ("APIKey"), but no service or method uses `[Authorize(Policy = ...)]`, `APIKeyHandler` is never registered with DI, and `[Authorize]` on each service applies the default policy (JWT bearer + scope `api/read`). A package consumer that has only an API key therefore cannot pass auth on those two RPCs today. This is outside #79, but #79 must not make it worse or hide it. See 4.6.
+4. **The `X-API-Key` path exists (since #144 / PR #146).** `Program.cs` registers `IAPIKeyClientResolver`, `APIKeyHandler` and the `APIKeyIdentity.Scheme` handler `APIKeyAuthenticationHandler`. `Constants.APIKeyAuthPolicy` uses that scheme. `GetAllowedOAuthClientCredentials` and `GetClientIdFromApiKey` carry `[Authorize(Policy = Constants.APIKeyAuthPolicy)]` and allow only the key's own client. `ClientsGrpcService` has no class-level `[Authorize]`; every other RPC has its own. These two RPCs are not tenant-scoped by user (there is no user). See 4.6.
 5. **Soft delete.** `MicroZenContext` has `HasQueryFilter(e => e.DeletedOn == null)` on `Client`, `Organization`, `ClientAPIKey`, `OrganizationUser`. Filters apply to navigations inside a query, including `ou.Organizations`. `FindAsync` ignores them. `IgnoreQueryFilters()` turns them off for the whole query including navigations.
-6. **No role model.** Membership is the only relation (join table `OrganizationUserOrganization`). `Permission` has five values but nothing assigns them. v1 therefore treats every member as having every permission.
+6. **No role model.** Membership is the only relation (join table `OrganizationUserOrganization`). `Permission` has five values but nothing assigns them. #79 therefore treats every member as having every permission (decided, Q4). Roles are tracked in issue #145; the places where a role check attaches are marked `// ROLES(#145)` in this spec.
 
 ---
 
@@ -77,7 +80,7 @@ JWT  --(sub, parsed as Guid)-->  callerId  --(OrganizationUser.UserId == callerI
 
 - `MicroZen.Api` defines one resolver, `ICallerIdentityResolver` (API layer, section 4.2), configured with an ordered list of claim names. Default `["sub", ClaimTypes.NameIdentifier]`.
 - Config key `MicroZen:UserIdClaims` (array) may override it. Entra's package or deployment can set `["oid"]`. This is a shortcut: one claim list for all issuers, not per issuer.
-- Providers with non-Guid subjects (Auth0, Google) need a link table (`OrganizationUserIdentity(Provider, Issuer, Subject) -> OrganizationUserId`). That is a later issue. v1 documents the limit and fails closed (unmappable caller, 403).
+- Providers with non-Guid subjects (Auth0, Google) need a link table (`OrganizationUserIdentity(Provider, Issuer, Subject) -> OrganizationUserId`). That is a later issue. #79 documents the limit and fails closed (unmappable caller, 403). Decided (Q9): 403 is acceptable for Entra, Auth0 and Google.
 
 ### 2.4 Issuer is not part of the key (known limit)
 
@@ -90,59 +93,65 @@ JWT  --(sub, parsed as Guid)-->  callerId  --(OrganizationUser.UserId == callerI
 Definitions:
 
 - `callerOrgs` = IQueryable of org ids from 2.1 (not materialized).
-- "member of X" = `X.OrganizationId` in `callerOrgs`.
-- "Scoped load" = a query that already includes the membership predicate, so a row in another tenant is simply not found (404 behavior, no existence signal).
-- Error words are final per 6.
+- "member of X" = `X.OrganizationId` is in `callerOrgs` (`ITenantAccessService.IsMemberAsync`).
+- Two read shapes, both defined in 4.2:
+  - **List** RPCs add the membership predicate to the query. Another tenant's rows are simply not in the result.
+  - **By-id** RPCs load the row by id first (soft-delete filters on). No row -> `NotFound`. Row found but its organization is not in `callerOrgs` -> `PermissionDenied`. The check runs on the row that was loaded, before any change.
+- Error words are final per section 6. Decided (Q8): another organization's data is `PermissionDenied`, never `NotFound`.
+- Membership is the whole rule. There are no roles in #79 (Q4, issue [#145](https://github.com/MicroZenHub/MicroZen/issues/145)). Each RPC below has one marked place, `// ROLES(#145)`, where a role check attaches later.
 
 ### 3.1 `ClientsGrpcService`
 
-| RPC | Today | Rule |
+Since #146 (merged), this class has no class-level `[Authorize]`. Each RPC has its own. #79 keeps that and adds no attribute changes.
+
+| RPC | Auth today | Rule |
 | --- | --- | --- |
-| `GetManyClients` | all clients of `Type` + search | Add `callerOrgs.Contains(c.OrganizationId)` to the existing `predicate`. `total` and the page both come from that same predicate, so paging (#51) stays correct and `NextUrl` is unchanged. Zero orgs -> empty list, `Total = 0`. |
-| `GetClient` | by id | Scoped load. Not found or not member -> `NotFound("Client not found.")`. |
-| `GetAllowedOAuthClientCredentials` | by id, returns secrets | Scoped load, same error. See 4.6 for the machine/API-key caller. |
-| `GetClientIdFromApiKey` | key -> client id, 0 if none | User caller: after the key lookup, return the id only if the key's client is in `callerOrgs`, else `0` (same as "unknown key", so no signal). See 4.6 for the machine caller. |
-| `CreateClient` | creates in `request.OrganizationId` | `request.OrganizationId` must be in `callerOrgs`, else `PermissionDenied`. Checked before any insert. `OrganizationId == 0` is denied by the same rule. Also stamp `CreatedBy = callerId`, `ModifiedBy = callerId`. |
-| `UpdateClient` | by `request.Id` | Scoped load. Ignore `request.OrganizationId` (today it is not applied on update; keep it that way). A client cannot be moved between orgs through this RPC. Stamp `ModifiedBy`. |
-| `AuthorizeClients` | adds credential ids to client's allow-list | Scoped load of the client. Each `authorizedClient.Id` is loaded with `db.OAuth2ClientCredentials.FindAsync(id)`, which has no tenant check. Default: the credential must belong to a client in `callerOrgs`, else `NotFound("Auth Credentials not found.")`. Reason: `GetAllowedOAuthClientCredentials` returns `ClientSecret` for every allowed credential, so allowing a foreign credential would leak another tenant's secret to the caller's service. Open question Q5. |
-| `DisallowClients` | removes ids from allow-list | Scoped load of the client. The removal already runs on that client's own list, so ids that are not on it are ignored. |
-| `DeleteClient` | `FindAsync` + soft delete | Replace `FindAsync` with a scoped `FirstOrDefaultAsync`. Not found / not member -> `NotFound`. Stamp `DeletedBy = callerId` (resolves the existing `// TODO - Assign client.DeletedBy from User ID claims`). |
+| `GetManyClients` | `[Authorize]` (user token) | List shape. Add `callerOrgs.Contains(c.OrganizationId)` to the existing `predicate`. `total` and the page both come from that same predicate, so paging (#51) stays correct and `NextUrl` is unchanged. Zero orgs -> empty list, `Total = 0`. |
+| `GetClient` | `[Authorize]` | By-id shape. Not found -> `NotFound("Client not found.")`. Not a member of `client.OrganizationId` -> `PermissionDenied`. |
+| `GetAllowedOAuthClientCredentials` | `[Authorize(Policy = Constants.APIKeyAuthPolicy)]` (API key only, #146) | **Not changed by #79.** See 4.6. The key principal has no user and #146 already restricts it to its own client (`PermissionDenied` otherwise). |
+| `GetClientIdFromApiKey` | `[Authorize(Policy = Constants.APIKeyAuthPolicy)]` (#146) | **Not changed by #79.** See 4.6. |
+| `CreateClient` | `[Authorize]` | `request.OrganizationId` must be in `callerOrgs`, else `PermissionDenied`. Checked before any insert. `OrganizationId == 0` and an organization that does not exist are denied by the same rule. Also stamp `CreatedBy = callerId`, `ModifiedBy = callerId`. |
+| `UpdateClient` | `[Authorize]` | By-id shape. Ignore `request.OrganizationId` (today it is not applied on update; keep it that way). A client cannot be moved between orgs through this RPC. Stamp `ModifiedBy`. |
+| `AuthorizeClients` | `[Authorize]` | By-id shape on the client. Each `authorizedClient.Id` is loaded with `db.OAuth2ClientCredentials.FindAsync(id)`, which has no tenant check. Replace it with a query that also loads the credential's owning client. Credential missing -> `NotFound("Auth Credentials not found.")`. Credential owned by a client outside `callerOrgs` -> `PermissionDenied`. Reason: the credential's secret is later returned to whoever polls the allow-list, so allowing a foreign credential would leak another tenant's secret. (Q5, decided.) |
+| `DisallowClients` | `[Authorize]` | By-id shape on the client. The removal already runs on that client's own list, so ids that are not on it are ignored. |
+| `DeleteClient` | `[Authorize]` | Replace `FindAsync` with `FirstOrDefaultAsync` (by-id shape). Stamp `DeletedBy = callerId` (resolves the existing `// TODO - Assign client.DeletedBy from User ID claims`). |
 
 ### 3.2 `OrganizationsService`
 
 | RPC | Today | Rule |
 | --- | --- | --- |
-| `GetOrganization` | `FirstOrDefaultAsync` by id | Add `o.OrganizationUsers.Any(u => u.UserId == callerId && u.DeletedOn == null)`. Not found or not member -> `NotFound("Organization not found")`. |
-| `GetOrganizations` | all orgs + search | Restrict to `o.Id` in `callerOrgs`. Search predicate unchanged and combined with AND. |
-| `UpsertOrganization`, `request.Id == 0` | create | Create + bootstrap membership (4.7). Any authenticated, mappable caller may create an org (Q3). |
-| `UpsertOrganization`, `request.Id != 0` | `AnyAsync(id)` then update, else falls through to create | Scoped load. Found -> update, stamp `ModifiedBy`. Not found or not member -> `NotFound`. **Behavior change:** a non-zero id that does not exist no longer silently creates a new org (today it creates one and ignores the id). This is needed so a foreign id and a missing id look the same. Q6 asks whether anything relies on the old behavior. |
-| `DisableOrganization` | `FindAsync` | Replace with scoped `FirstOrDefaultAsync`. Not found / not member -> `NotFound`. Stamp `DeletedBy`. |
-| `EnableOrganization` | `IgnoreQueryFilters()` by id | The org is soft-deleted, so the membership check cannot use the filtered navigation. Query: `db.Organizations.IgnoreQueryFilters().Where(o => o.Id == id && o.OrganizationUsers.Any(u => u.UserId == callerId && u.DeletedOn == null))`. The explicit `u.DeletedOn == null` is required because `IgnoreQueryFilters()` also switches off the filter on `OrganizationUsers`; without it a soft-deleted user could re-enable an org. Not found / not member -> `NotFound`. Stamp `ModifiedBy`, clear `DeletedOn` and `DeletedBy`. |
+| `GetOrganization` | `FirstOrDefaultAsync` by id | By-id shape. No row -> `NotFound("Organization not found")`. Not a member -> `PermissionDenied`. |
+| `GetOrganizations` | all orgs + search | List shape. Restrict to `o.Id` in `callerOrgs`. Search predicate unchanged and combined with AND. |
+| `UpsertOrganization`, `request.Id == 0` | create | Create + bootstrap membership (4.7). Any authenticated, mappable caller may create an org (Q3, decided). |
+| `UpsertOrganization`, `request.Id != 0` | `AnyAsync(id)` then update, else falls through to create | By-id shape. Found and member -> update, stamp `ModifiedBy`. No row -> `NotFound`. Not a member -> `PermissionDenied`. **Behavior change:** a non-zero id that does not exist no longer silently creates a new org (today it creates one and ignores the id). Q6, decided: accepted. |
+| `DisableOrganization` | `FindAsync` | Replace with `FirstOrDefaultAsync` (by-id shape). Stamp `DeletedBy`. |
+| `EnableOrganization` | `IgnoreQueryFilters()` by id | The org is soft-deleted, so the membership check cannot use the filtered navigation. Load: `db.Organizations.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == id)`; none -> `NotFound`. Then `IsMemberIncludingDeletedOrgAsync(callerId, id)`, which is `o.OrganizationUsers.Any(u => u.UserId == callerId && u.DeletedOn == null)` on the unfiltered org query. The explicit `u.DeletedOn == null` is required because `IgnoreQueryFilters()` also switches off the filter on `OrganizationUsers`; without it a soft-deleted user could re-enable an org. Not a member -> `PermissionDenied`. Stamp `ModifiedBy`, clear `DeletedOn` and `DeletedBy`. |
 
 ### 3.3 `OrganizationUsersService`
 
 | RPC | Rule |
 | --- | --- |
-| `GetOrganizationUsers` | `request.OrganizationId` must be in `callerOrgs`, else `NotFound("Organization not found")`. (Same message as `GetOrganization`.) Users returned are those of that org with `DeletedOn == null`. |
-| `CreateOrganizationUser`, `UpdateOrganizationUser`, `RemoveOrganizationUser` | Not implemented today (base class returns `Unimplemented`). They stay unimplemented in #79. When they are built, each requires the target org (`CreateOrganizationUser`/`UpdateOrganizationUser`: the org(s) in the message; `RemoveOrganizationUser`: the org membership being removed) in `callerOrgs`, and must not let the last member remove themselves (lockout). Out of scope here; list as a follow-up. |
+| `GetOrganizationUsers` | `request.OrganizationId` must be in `callerOrgs`, else `PermissionDenied`. This includes an organization id that does not exist (nobody is a member of it). Users returned are those of that org with `DeletedOn == null`. |
+| `CreateOrganizationUser`, `UpdateOrganizationUser`, `RemoveOrganizationUser` | Not implemented today (base class returns `Unimplemented`). They stay unimplemented in #79. When they are built, each requires the target org in `callerOrgs` and must not let the last member remove themselves. Roles for members are tracked in #145. Out of scope here; list as a follow-up. |
 
 ### 3.4 `ClientApiKeysService` (the issue title omits it, the TODO comments in it point at the same gap)
 
-Key secrecy alone is not a tenant boundary: `RequestClientApiKey` returns a usable key, and `Update` / `Disable` take the key string.
+Key secrecy alone is not a tenant boundary: `RequestClientApiKey` returns a usable key, and `Update` / `Disable` take the key string. These RPCs use user tokens (`[Authorize]`), not the `X-API-Key` scheme.
 
 | RPC | Rule |
 | --- | --- |
-| `RequestClientApiKey` | Scoped load of `request.ClientId` (client must be in `callerOrgs`) else `NotFound("Client not found.")`. Today there is no client check at all and `ClientId` can point at a non-existent client. Stamp `CreatedBy` / `ModifiedBy`. |
-| `UpdateClientApiKey` | Load key with `WhereValid()` **and** `k.Client.OrganizationId` in `callerOrgs`. Else `NotFound("API Key not found")`. Stamp `ModifiedBy`. |
-| `DisableClientApiKey` | Same scoped load. Stamp `DeletedBy`. |
+| `RequestClientApiKey` | Load `request.ClientId`: none -> `NotFound("Client not found.")`. Client's org not in `callerOrgs` -> `PermissionDenied`. Today there is no client check at all and `ClientId` can point at a non-existent client. Stamp `CreatedBy` / `ModifiedBy`. Keeps the explicit `APIKeyGenerator.GenerateAPIKey()` call from #136. |
+| `UpdateClientApiKey` | Load the key with `WhereValid()` and `Include(k => k.Client)`: none -> `NotFound("API Key not found")`. `k.Client.OrganizationId` not in `callerOrgs` -> `PermissionDenied`. Stamp `ModifiedBy`. |
+| `DisableClientApiKey` | Same load and check. Stamp `DeletedBy`. |
 
 No new API key RPCs are added. There is still no "list keys" RPC.
 
 ### 3.5 What is not covered
 
-- `GetClient` and `GetAllowedOAuthClientCredentials` return `ClientSecret` to any member (existing behavior; roles are Q4).
+- `GetClient` returns `ClientSecret` to any member (existing behavior; roles come with #145).
 - Rate limiting and abuse of "any user can create an org" (Q3).
 - Reads of `ClientAPIKey.ApiKey` by members after creation. Not changed.
+- Existence of an id is visible to any caller (`NotFound` vs `PermissionDenied`). This is the accepted trade-off of Q8: the team does not rely on hiding that an id exists. The protection is the membership check, not secrecy.
 
 ---
 
@@ -176,7 +185,7 @@ public interface ICallerIdentityResolver
 }
 ```
 
-Implementation reads `call.GetHttpContext().User` and the claim list from 2.3. Registered `AddSingleton`. Services take it by constructor injection. Tests inject a fake (no dependency on how Grpc.AspNetCore stores the HttpContext, and `TestServerCallContext` stays as is).
+Implementation reads the HTTP user the same way `APIKeyIdentity.GetClientId(ServerCallContext)` (from #146) does: `call.UserState["__HttpContext"]` as `HttpContext`, then `.User`. Use the claim list from 2.3. A principal that authenticated with the API-key scheme has no `sub`, so it resolves to null. Registered `AddSingleton`. Services take it by constructor injection. Tests inject a fake.
 
 `MicroZen.Api/Security/Tenancy/ITenantAccessService.cs` (BLL):
 
@@ -184,30 +193,31 @@ Implementation reads `call.GetHttpContext().User` and the claim list from 2.3. R
 public interface ITenantAccessService
 {
     IQueryable<int> OrganizationIdsOf(Guid userId);               // membership, DeletedOn filters respected
-    IQueryable<Client> ClientsFor(Guid userId);                   // db.Clients where OrganizationId in OrganizationIdsOf
-    IQueryable<Organization> OrganizationsFor(Guid userId);       // filtered query (soft-deleted excluded)
-    IQueryable<Organization> OrganizationsForIncludingDeleted(Guid userId); // for Enable only; adds explicit u.DeletedOn == null
-    IQueryable<ClientAPIKey> ApiKeysFor(Guid userId);             // WhereValid + client org in set
+    IQueryable<Client> ClientsFor(Guid userId);                   // list shape only
+    IQueryable<Organization> OrganizationsFor(Guid userId);       // list shape only
     Task<bool> IsMemberAsync(Guid userId, int organizationId, CancellationToken ct = default);
+    // Enable only: org may be soft-deleted; user must not be.
+    Task<bool> IsMemberIncludingDeletedOrgAsync(Guid userId, int organizationId, CancellationToken ct = default);
     Task<Organization> CreateOrganizationAsync(Guid userId, string? email, OrganizationMessage request); // 4.7
 }
 ```
 
 Rules for the implementation:
 
-- Returns `IQueryable`, never materialized ids, so Npgsql gets one SQL statement with a subquery. No `ToListAsync` of the id set.
+- `OrganizationIdsOf` and the list queries return `IQueryable`, never materialized ids, so Npgsql gets one SQL statement with a subquery. No `ToListAsync` of the id set.
 - `OrganizationIdsOf`: `db.OrganizationUsers.Where(u => u.UserId == userId).SelectMany(u => u.Organizations).Select(o => o.Id)`. The default filters drop soft-deleted users and soft-deleted orgs.
-- Callers always build on these queries, so a future new RPC cannot forget the filter if it uses `ClientsFor` instead of `db.Clients`.
+- `IsMemberAsync` is `OrganizationIdsOf(userId).AnyAsync(id => id == organizationId)`.
+- The BLL has no `Grpc.Core` types and throws nothing. The service turns `false` into `PermissionDenied` (section 6).
+- The `// ROLES(#145)` marker sits at each `IsMemberAsync` call site. When roles exist, `IsMemberAsync` grows a required-role argument, or a sibling `HasRoleAsync` is added. Roles would live as a column on the join table. Nothing about roles is built in #79.
 
-`ITenantAccessService` is registered `AddScoped` next to `MicroZenContext` in `Program.cs`.
+`ITenantAccessService` is registered `AddScoped` next to `MicroZenContext` in `Program.cs`, beside `IAPIKeyClientResolver` (also scoped, from #146).
 
 ### 4.3 Why not `[Policy(typeof(T), Permission.X)]`
 
 - gRPC services are not MVC controllers. `PolicyFilter` (an MVC `IAsyncAuthorizationFilter`) never runs.
 - Policy handlers and `[Authorize(Policy = ...)]` run before the request message is bound, so they cannot see `request.Id` / `request.OrganizationId`.
-- A gRPC interceptor could see the request, but it would need a per-RPC map of "which field is which resource type". That is more code than the 15 explicit calls above and hides the rule from the handler.
-- The scoped-query approach folds the check into the data read, which also removes the check-then-load race.
-- Replace the dead code: delete `PolicyAttribute.cs`, `PolicyFilter.cs`, `IPolicy.cs`. Keep `Permission` only if Q4 decides roles are next; otherwise delete it too. Remove every `// TODO - Add [Policy...]` comment (the check is now in the method) and keep a one-line comment such as `// Tenant check: ITenantAccessService.ClientsFor` where a reader would look for the old TODO.
+- A gRPC interceptor could see the request, but it would need a per-RPC map of "which field is which resource type". That is more code than the explicit calls above and hides the rule from the handler.
+- Replace the dead code: delete `PolicyAttribute.cs`, `PolicyFilter.cs`, `IPolicy.cs`. Keep `Permission` (it is the likely vocabulary for #145); mark it unused with a one-line comment pointing at #145. Remove every `// TODO - Add [Policy...]` comment (the check is now in the method) and keep a one-line comment such as `// Tenant check: ITenantAccessService.IsMemberAsync` where a reader would look for the old TODO.
 
 ### 4.4 Service shape (illustrative; not final code)
 
@@ -215,29 +225,43 @@ Rules for the implementation:
 public class ClientsGrpcService(MicroZenContext db, ICallerIdentityResolver caller, ITenantAccessService tenants)
     : MicroZen.Grpc.V1.ClientsGrpcService.ClientsGrpcServiceBase
 {
+    [Authorize]
     public override async Task<ClientMessage> GetClient(ClientRequest request, ServerCallContext context)
     {
         var userId = caller.RequireUserId(context);               // throws RpcException(PermissionDenied) when unmappable
-        return (await tenants.ClientsFor(userId)
-                .Include(c => c.OAuth2Credentials)
-                .Include(c => c.AllowedClientOAuth2Credentials)
-                .FirstOrDefaultAsync(c => c.Id == request.Id))?.ToMessage()
+        var client = await db.Clients
+            .Include(c => c.OAuth2Credentials)
+            .Include(c => c.AllowedClientOAuth2Credentials)
+            .FirstOrDefaultAsync(c => c.Id == request.Id)
             ?? throw new RpcException(new Status(StatusCode.NotFound, "Client not found."));
+        await tenants.RequireMemberAsync(userId, client.OrganizationId); // ROLES(#145): role check attaches here
+        return client.ToMessage();
     }
 }
 ```
 
-`RequireUserId` is an extension method in the API layer that calls `GetUserId` and throws. The BLL never throws `RpcException`.
+`RequireUserId` and `RequireMemberAsync` are extension methods in the API layer. They call `GetUserId` / `IsMemberAsync` and throw `RpcException(PermissionDenied)`. The BLL never throws `RpcException`.
 
 ### 4.5 Constructor change
 
-`new ClientsGrpcService(db)` is used in existing tests (`ClientsGrpcServiceTests`, `ClientsGrpcServiceUpdateClientTests`, `ClientsGrpcServiceGetManyClientsTests`, `GetAllowedOAuthClientCredentialsTests`, `GetClientIdFromApiKeyTests`, `OrganizationsServiceTests`, `SoftDeleteQueryFilterTests`, `ClientApiKeysServiceTests`). Each must be updated to pass a fake resolver plus a real `TenantAccessService(db)` and seed a member. No production "allow all" switch is added to ease this. Add a test helper `TenantTestKit` (seed org + `OrganizationUser` + fake resolver) so each existing test changes by about two lines.
+`new ClientsGrpcService(db)` is used in existing tests (`ClientsGrpcServiceTests`, `ClientsGrpcServiceUpdateClientTests`, `ClientsGrpcServiceGetManyClientsTests`, `OrganizationsServiceTests`, `SoftDeleteQueryFilterTests`, `ClientApiKeysServiceTests`). Each must be updated to pass a fake resolver plus a real `TenantAccessService(db)` and seed a member. `GetAllowedOAuthClientCredentialsTests` and `GetClientIdFromApiKeyTests` (rewritten by #146 around the API-key principal) need no tenant seed: those two RPCs are not tenant-scoped, but they still compile against the new constructor, so they pass the same fakes. No production "allow all" switch is added to ease this. Add a test helper `TenantTestKit` (seed org + `OrganizationUser` + fake resolver) so each existing test changes by about two lines.
 
 ### 4.6 Machine and API-key callers (service-to-service)
 
-- **Client-credentials / M2M tokens (Cognito and any provider):** exempt? **No. They act as nothing.** The pipeline already rejects them (fact 3). If a deployment later enables `ClientCredentials` on this API, the token has no Guid `sub`, so `RequireUserId` returns 403 on every RPC in section 3. Machine tokens are never mapped to an org by this issue. Rationale: a client-credentials token authenticates a registered client, and a client is not a member of its own org.
-- **The two authority RPCs that MicroZen.Core polls with an API key** (`GetClientIdFromApiKey`, `GetAllowedOAuthClientCredentials`): these are the only RPCs a machine legitimately calls. They are blocked by fact 4 today (the API-key policy is not attached). #79 does not fix that, and does not add org membership as a precondition for the machine path. Recommended follow-up (Q7): attach `Constants.APIKeyAuthPolicy` to those two RPCs by name, register `APIKeyHandler` and `IHttpContextAccessor`, and in those two methods treat the API-key principal as "acting for the key's own client": `GetAllowedOAuthClientCredentials` allowed only when `request.Id == apiKey.ClientId`, `GetClientIdFromApiKey` only for the caller's own key. Until then, #79 implements the user-token rule for both RPCs and leaves the API-key path as it is (denied).
-- **Order of work matters:** if #79 ships before Q7 is decided, nothing regresses (the machine path is already not authorized). If someone fixes the API-key path first, they must not do it by adding `[AllowAnonymous]` or by dropping the tenant check.
+State on `origin/main` after #144 / PR #146 (read from code):
+
+- `Program.cs` registers `IAPIKeyClientResolver` -> `APIKeyClientResolver` (scoped), `APIKeyHandler` as `IAuthorizationHandler`, and the authentication scheme `APIKeyIdentity.Scheme` ("APIKey") handled by `APIKeyAuthenticationHandler`. `Constants.APIKeyAuthPolicy` now uses that scheme.
+- `APIKeyAuthenticationHandler` reads the `X-API-Key` header and calls `IAPIKeyClientResolver.ResolveClientIdAsync(apiKey)` (valid format and prefix, `WhereValid()`: not expired, not deleted). The principal carries one claim, `mcz_client_id` (`APIKeyIdentity.ClientIdClaim`).
+- Only `GetAllowedOAuthClientCredentials` and `GetClientIdFromApiKey` use `[Authorize(Policy = Constants.APIKeyAuthPolicy)]`. Each allows only the key's own client; any other client or key -> `PermissionDenied`.
+
+What #79 does about it:
+
+- **No change to those two RPCs.** They authenticate a client, not a user, so they carry no org membership. The API key already scopes the caller to exactly one client.
+- **Single identity source.** `IAPIKeyClientResolver` (documented in code as shared with #79) is the key-to-client mapping. #79 does not add a second one. `ICallerIdentityResolver` handles user tokens only and returns null for an API-key principal.
+- **No cross-use.** User RPCs use `[Authorize]` (JWT). A request that carries only `X-API-Key` is rejected by the default policy before the service runs. A request with a user token is rejected by the API-key policy on the two key RPCs. Neither path is widened.
+- **Client-credentials / M2M tokens** (Cognito and any provider) are not mapped to an org. The pipeline already rejects them (fact 3). If a deployment later enables `ClientCredentials` on this API, the token has no Guid `sub`, so `RequireUserId` returns 403 on every user RPC. Rationale: a client-credentials token authenticates a registered client, and a client is not a member of its own org.
+- **Guard test from #146 stays.** #146 added a test that every RPC on `ClientsGrpcService` carries its own `[Authorize]` (there is no class-level attribute). #79 keeps every attribute as it is.
+- Open question Q7 is closed by #144 (section 11).
 
 ### 4.7 Org-creation bootstrap (who is the first member)
 
@@ -254,8 +278,8 @@ Rule for `UpsertOrganization` with `request.Id == 0`:
 
 Notes:
 
-- First member = the creating user. Every later member must be added by a member; the RPCs for that are not built (`CreateOrganizationUser` is `Unimplemented`). Until they are, an org has exactly one member. This is intended and listed in section 9 (Q1) because Bo may want invite flow before rollout.
-- `OrganizationUser.Email` is `required` and encrypted. Cognito ID tokens carry `email`; Cognito access tokens do not; Supabase user JWTs do. If absent, store `string.Empty` (non-null, satisfies `required`) and do not fail the create. Q2.
+- First member = the creating user. Every later member must be added by a member; the RPCs for that are not built (`CreateOrganizationUser` is `Unimplemented`). Until they are, an org has exactly one member. This is intended (Q1, decided: the app is not live, data starts clean). Member management is a follow-up.
+- `OrganizationUser.Email` is `required` and encrypted. Cognito ID tokens carry `email`; Cognito access tokens do not; Supabase user JWTs do. If absent, store `string.Empty` (non-null, satisfies `required`) and do not fail the create. Q2, decided.
 - Race: two concurrent first-time creates for the same user would insert two `OrganizationUser` rows. Add a unique index (section 7) so the second insert fails; the service retries once by re-reading the row.
 - The user sees only orgs they created. There is no join-by-id path.
 
@@ -263,9 +287,9 @@ Notes:
 
 ## 5. Soft-delete interaction (#55)
 
-- Use `FirstOrDefaultAsync` on the scoped queryables for every by-id read and write. Remove the remaining `FindAsync` calls on tenant-owned tables: `OrganizationsService.DisableOrganization`, `ClientsGrpcService.DeleteClient`. (`db.OAuth2ClientCredentials.FindAsync` in `AuthorizeClients` is replaced by a scoped query in 3.1; that table has no filter, but it has no tenant check either.) `FindAsync` resolves from the change tracker and never applies filters or the tenant predicate.
-- A soft-deleted org drops out of `callerOrgs`, so its clients, API keys and member list become `NotFound` to everyone until it is re-enabled. This matches the intent of #55. Add a test.
-- A soft-deleted `OrganizationUser` loses all access. Test: caller whose row has `DeletedOn` set gets empty lists and `NotFound`.
+- Use `FirstOrDefaultAsync` (not `FindAsync`) for every by-id read and write. Remove the remaining `FindAsync` calls on tenant-owned tables: `OrganizationsService.DisableOrganization`, `ClientsGrpcService.DeleteClient`. (`db.OAuth2ClientCredentials.FindAsync` in `AuthorizeClients` is replaced by a query that loads the owning client in 3.1; that table has no filter, but it has no tenant check either.) `FindAsync` resolves from the change tracker and never applies query filters.
+- A soft-deleted org drops out of `callerOrgs`, so its clients, API keys and member list become `PermissionDenied` to everyone (nobody is a member of an inactive org) until it is re-enabled. This matches the intent of #55. Add a test.
+- A soft-deleted `OrganizationUser` loses all access. Test: caller whose row has `DeletedOn` set gets empty lists and `PermissionDenied` on by-id calls.
 - `EnableOrganization` is the only path that uses `IgnoreQueryFilters()`. It re-applies the user filter by hand (3.2). Test the soft-deleted-user case explicitly.
 - Write-then-read-back: audit every path that reads a row right after soft-deleting it (the #55 lesson). `DeleteClient` and `DisableOrganization` build their response from the in-memory entity, so they are fine. Tests that read a deleted row after the call must use `IgnoreQueryFilters()` and a fresh `MicroZenContext`.
 - In tests, read through a fresh `MicroZenContext` per call so the change tracker does not satisfy a read that the filter or tenant predicate should have hidden (learned in #55).
@@ -274,50 +298,55 @@ Notes:
 
 ## 6. Error semantics
 
+Decided (Q8): another organization's data returns `PermissionDenied`, for every cross-tenant call. `NotFound` is only for an id that does not exist (or is soft-deleted and not reachable by that RPC).
+
 | Situation | Status | Message |
 | --- | --- | --- |
 | No/invalid token | `Unauthenticated` (401) | from the auth middleware, unchanged |
-| Valid token, but no Guid `sub` (machine token, `anon`/`service_role`, Auth0/Google until mapped) | `PermissionDenied` (403) | `"Caller identity is not recognized."` |
-| Valid, mappable caller, but not in any org | normal flow: lists are empty, by-id calls are `NotFound`, create-in-org is `PermissionDenied` | |
-| By-id read/update/delete/enable/disable on a resource in another tenant | **`NotFound`** | same text as a missing id |
-| Resource id does not exist | `NotFound` | same text |
-| `CreateClient` with an `OrganizationId` the caller is not in (or does not exist) | `PermissionDenied` | `"Not a member of the organization."` |
+| Valid token, but no Guid `sub` (machine token, `anon`/`service_role`, Entra/Auth0/Google until mapped) | `PermissionDenied` (403) | `"Caller identity is not recognized."` |
+| By-id read/update/delete/enable/disable of a resource that exists in another tenant | `PermissionDenied` | `"Not a member of the organization."` |
+| `CreateClient` or `GetOrganizationUsers` with an `OrganizationId` the caller is not in (or that does not exist) | `PermissionDenied` | `"Not a member of the organization."` |
+| By-id call, resource id does not exist | `NotFound` | existing per-RPC text (`"Client not found."`, `"Organization not found"`, `"API Key not found"`) |
+| Valid, mappable caller, not in any org | lists are empty; by-id calls on existing rows are `PermissionDenied`; create-in-org is `PermissionDenied` | |
+| Resource belongs to a soft-deleted org | `PermissionDenied` (the org is outside everyone's `callerOrgs`) until it is re-enabled | |
 
-Why `NotFound` for by-id: the response must not tell a caller whether id 7 exists in someone else's tenant. A guess-the-id probe then sees the same answer for "exists elsewhere" and "does not exist". The older spec offered either; this one picks `NotFound`.
+Order of checks for a by-id call: identity (403) -> row exists (`NotFound`) -> membership (`PermissionDenied`) -> action. Nothing is changed before the membership check passes.
 
-The create case is the exception: the caller supplied an org id, not a resource id, and the same `PermissionDenied` is returned whether or not that org exists, so existence still does not leak.
+Trade-off, accepted by Bo: a caller can tell "id exists in another org" from "id does not exist". The team does not want security through obscurity. Safety rests on the membership check, which has a test for every RPC (section 9).
 
-HTTP JSON transcoding maps these to 404 / 403 / 401. `MicroZen.Web` must treat 404 on a by-id read as "gone or not yours" (not verified in this spec; confirm in the web repo before release).
+Providers: Entra, Auth0 and Google users get 403 until each provider has a mapping to a Guid (2.3). Decided (Q9): accepted.
 
-Cost of choosing `NotFound`: the issue's acceptance wording says "cannot read/modify org B's data". `NotFound` satisfies it. Tests assert `NotFound` (or empty list), not `PermissionDenied`, for every by-id cross-tenant case.
+HTTP JSON transcoding maps these to 403 / 404 / 401. `MicroZen.Web` should treat 403 on a by-id read as "not yours". Not verified in this spec; confirm in the web repo before release.
 
 ---
 
-## 7. Migration and data impact
+## 7. Schema and data impact
 
-- **Schema:** one migration. Add a unique index on `OrganizationUsers.UserId` filtered to `"DeletedOn" IS NULL` (Npgsql `HasFilter`). Reason: the bootstrap in 4.7 creates `OrganizationUser` rows and must not create duplicates for one Guid. `UserId` is a plain uuid so a plain index works. Before applying in a shared DB: `SELECT "UserId", count(*) FROM "OrganizationUsers" WHERE "DeletedOn" IS NULL GROUP BY 1 HAVING count(*) > 1;` must return nothing. If it does, dedupe first. Back up the DB before the migration, per the project rules.
-- **Query-only changes** (filters, scoped queries) need no migration.
-- **Existing data:** no code path ever created a membership (fact 2). On the day this ships, every existing organization has zero members and is invisible to everyone. The rollout must include a one-off backfill (section 8, step 4): insert the intended owner's `OrganizationUser` (`UserId` = their token `sub`) and link rows in `OrganizationUserOrganization` for each existing org. Provide this as a documented SQL script in the PR description or `scripts/`, not as a startup side effect. Owner mapping is Q1.
-- **Dev seed:** `MigrateAndSeedDevDataOnStart` seeds org 1 without a member. Add an optional `SeedDevData:UserId` config value (a Guid, the developer's Cognito/Supabase `sub`) that seeds one `OrganizationUser` linked to org 1. When unset, log a warning that seeded data will be invisible. Update `scripts/seed-db.sh` and `.env.example` if they mention seeding.
-- **Audit columns:** `CreatedBy`/`ModifiedBy`/`DeletedBy` are `Guid?` on `BaseEntity` and already exist. No schema change. Existing rows stay null.
-- **`MicroZen.Web` impact:** a new user now lists zero clients and zero orgs until they create an org. The dashboard needs an empty state that offers "create organization". Track in the web repo; not part of this PR.
+Decided (Q1): the app is not live. There is no existing data to protect, so there is no backfill script, no data migration, no deploy note and no lockout plan. Data starts clean. The first organization comes from the bootstrap in 4.7.
+
+- **Schema (the only change the model needs):** one migration. Add a unique index on `OrganizationUsers.UserId` filtered to `"DeletedOn" IS NULL` (Npgsql `HasFilter`). Reason: the bootstrap in 4.7 creates `OrganizationUser` rows and must not create duplicates for one Guid. `UserId` is a plain uuid so a plain index works. No pre-check query and no dedupe step: there are no rows to dedupe.
+- **Query-only changes** (filters, scoped queries, by-id membership checks) need no migration.
+- **Dev seed:** `MigrateAndSeedDevDataOnStart` seeds org 1 without a member, so a developer would not see it. Add an optional `SeedDevData:UserId` config value (a Guid, the developer's Cognito/Supabase `sub`) that seeds one `OrganizationUser` linked to org 1. When unset, log a warning that seeded data will be invisible, and the developer can create an org through the API instead. Update `scripts/seed-db.sh` and `.env.example` if they mention seeding. This is development convenience, not a data fix.
+- **Audit columns:** `CreatedBy`/`ModifiedBy`/`DeletedBy` are `Guid?` on `BaseEntity` and already exist. No schema change.
+- **Roles:** no column is added for roles in #79. See issue #145.
+- **`MicroZen.Web` impact:** a new user lists zero clients and zero orgs until they create an org. The dashboard needs an empty state that offers "create organization". Track in the web repo; not part of this PR.
 
 ---
 
 ## 8. Rollout order
 
 1. Land this spec (docs only).
-2. Decide Q1 to Q7 (section 9).
-3. Implementation PR (one PR, resolves #79): resolver + `TenantAccessService` + all RPC changes + tests + migration + seed change + dead-policy deletion. Do not split the RPCs across PRs: a half-protected service is the worst state to merge. Targets `main`; CI (`scripts/check.sh`) green.
-4. Before deploying to any shared environment: run the backfill (section 7), then deploy. If deployed first, the dashboard shows nothing until the backfill runs. Rollback path: revert the PR; no data is lost (the new index and any new `OrganizationUser` rows are harmless to the old code).
-5. After deploy: smoke test with two real users in two orgs (one cross-tenant GET must return 404).
-6. Follow-ups (separate issues): member management RPCs (3.3), roles/permissions (Q4), API-key path for MicroZen.Core (Q7), identity link table for non-Guid providers (2.3).
+2. Implementation PR (one PR, resolves #79): resolver + `TenantAccessService` + all RPC changes + tests + unique-index migration + dev-seed change + dead-policy deletion. Do not split the RPCs across PRs: a half-protected service is the worst state to merge. Targets `main`; CI (`scripts/check.sh`) green. #144 is merged, so nothing blocks the start.
+3. After merge: smoke test with two real users in two orgs (one cross-tenant GET must return `PermissionDenied`).
+4. Follow-ups (separate issues): roles for members (#145), member management RPCs (3.3), identity link table for non-Guid providers (2.3).
 
 Dependencies / conflicts with other work:
 
-- Touches the same service files as any open PR on `ClientsGrpcService`, `OrganizationsService`, `ClientApiKeysService`. Rebase on `main` at implementation time. Merged work this builds on: #55 (filters), #51 (paging), #50 (search), #136 (API key generation).
+- Builds on merged work: #47 (auth + `[Authorize]`), #55 (filters), #51 (paging), #50 (search), #136 (API key generation), #146 (X-API-Key scheme, `IAPIKeyClientResolver`).
+- Touches the same service files as any open PR on `ClientsGrpcService`, `OrganizationsService`, `ClientApiKeysService`. Rebase on `main` at implementation time.
+- #145 (roles) is the next consumer of the `// ROLES(#145)` markers. It depends on this spec; this spec does not depend on it.
 - #70 (Supabase), #71 (Entra), #72 (Auth0), #73 (Google): each must produce a Guid-mappable claim (2.2). #70 needs no change to this spec if its tokens carry a UUID `sub`. Entra needs `MicroZen:UserIdClaims = ["oid"]` or its package must set it.
-- `MicroZen.Web` (separate repo): empty-state UX and 404 handling (section 6, section 7).
+- `MicroZen.Web` (separate repo): empty-state UX and 403 handling (section 6, section 7).
 - #74/#75 roadmap items are not affected.
 
 ---
@@ -332,41 +361,42 @@ Seed: org A, org B; user U1 in A only; user U2 in B only; user U0 with no `Organ
 
 Cross-tenant denial, one test per RPC (all must fail on unfixed code, see 9.4):
 
-- `GetClient(B)`, `GetAllowedOAuthClientCredentials(B)`, `UpdateClient(B)`, `DeleteClient(B)`, `AuthorizeClients(B)`, `DisallowClients(B)` -> `NotFound`; and the B row is unchanged afterward (re-read through a fresh context: name, `DeletedOn`, allow-list).
-- `GetClientIdFromApiKey(B's key)` -> `0`.
+- `GetClient(B)`, `GetAllowedOAuthClientCredentials(B)`, `UpdateClient(B)`, `DeleteClient(B)`, `AuthorizeClients(B)`, `DisallowClients(B)` -> `PermissionDenied`; and the B row is unchanged afterward (re-read through a fresh context: name, `DeletedOn`, allow-list).
+- `GetAllowedOAuthClientCredentials` and `GetClientIdFromApiKey` are API-key RPCs (4.6). Their key-to-own-client tests from #146 stay as they are; #79 adds no tenant tests for them, and a test pins that a user token is rejected on both.
 - `CreateClient(OrganizationId = B)` -> `PermissionDenied`, and no row inserted. `OrganizationId = 0` and a non-existent org id -> `PermissionDenied`.
-- `AuthorizeClients(client in A, credential from B)` -> `NotFound`, and A's allow-list is unchanged.
+- `AuthorizeClients(client in A, credential from B)` -> `PermissionDenied`, and A's allow-list is unchanged.
 - `GetManyClients` as U1 -> only A's clients, `Total` equals A's count, paging (`page`, `skip`, `NextUrl`) computed over A only, search term does not surface B's clients.
-- `GetOrganization(B)`, `UpsertOrganization(Id = B)`, `DisableOrganization(B)`, `EnableOrganization(B)` -> `NotFound`; B unchanged. `EnableOrganization(B)` where B is soft-deleted -> `NotFound`.
+- `GetOrganization(B)`, `UpsertOrganization(Id = B)`, `DisableOrganization(B)`, `EnableOrganization(B)` -> `PermissionDenied`; B unchanged. `EnableOrganization(B)` where B is soft-deleted -> `PermissionDenied`.
 - `GetOrganizations` as U1 -> only A, with and without `SearchTerm`.
-- `GetOrganizationUsers(B)` -> `NotFound`. `GetOrganizationUsers(A)` -> A's members only.
-- `RequestClientApiKey(client in B)`, `UpdateClientApiKey(B's key)`, `DisableClientApiKey(B's key)` -> `NotFound`; B's key unchanged.
+- `GetOrganizationUsers(B)` -> `PermissionDenied`. `GetOrganizationUsers(A)` -> A's members only.
+- `RequestClientApiKey(client in B)`, `UpdateClientApiKey(B's key)`, `DisableClientApiKey(B's key)` -> `PermissionDenied`; B's key unchanged.
 
 Owning-org allow (same caller, org A): every RPC above succeeds or returns its normal business result. `DeleteClient` sets `DeletedBy = U1`. `UpdateClient` sets `ModifiedBy = U1`.
 
 Identity edge cases:
 
-- Caller Guid not in any `OrganizationUser` (U0): lists empty, by-id `NotFound`, create-in-org `PermissionDenied`.
+- Caller Guid not in any `OrganizationUser` (U0): lists empty, by-id calls on existing rows `PermissionDenied`, create-in-org `PermissionDenied`.
 - Resolver returns null (no / non-Guid `sub`): every RPC -> `PermissionDenied` with the identity message.
 - Caller's `OrganizationUser` has `DeletedOn` set: treated as no access.
-- Caller is a member of org A, and A is soft-deleted: A's clients and users are `NotFound`; `EnableOrganization(A)` succeeds and restores access; `EnableOrganization(A)` by a soft-deleted member -> `NotFound`.
+- Caller is a member of org A, and A is soft-deleted: A's clients and users are `PermissionDenied`; `EnableOrganization(A)` succeeds and restores access; `EnableOrganization(A)` by a soft-deleted member -> `PermissionDenied`.
 
 Bootstrap:
 
 - U0 calls `UpsertOrganization(Id = 0)`: org created, an `OrganizationUser` row for U0 exists, linked to the org, and `GetOrganizations` as U0 now returns it. A second create by U0 reuses the same `OrganizationUser` (count stays 1).
 - Missing `email` claim: row created with empty email; no exception.
 - `UpsertOrganization(Id = 12345)` (non-existent, non-zero): `NotFound`, no org created (documents the behavior change, Q6).
+- Missing ids stay `NotFound`: `GetClient(99999)`, `GetOrganization(99999)`, `UpdateClientApiKey("unknown")`, `RequestClientApiKey(ClientId = 99999)`. Pins the split in section 6.
 
 `ICallerIdentityResolver` unit tests: `sub` Guid; `sub` non-Guid (null); only `NameIdentifier` present; `MicroZen:UserIdClaims = ["oid"]`; claim order wins.
 
-`TenantAccessService` unit tests: `OrganizationIdsOf` for 0, 1, 2 orgs; a soft-deleted org is excluded; a soft-deleted user is excluded; `OrganizationsForIncludingDeleted` excludes soft-deleted users. Assert the query is a single translatable `IQueryable` by composing it into another query (no `ToList()` inside the service).
+`TenantAccessService` unit tests: `OrganizationIdsOf` / `IsMemberAsync` for 0, 1, 2 orgs; a soft-deleted org is excluded; a soft-deleted user is excluded; `IsMemberIncludingDeletedOrgAsync` excludes soft-deleted users. Assert the query is a single translatable `IQueryable` by composing it into another query (no `ToList()` inside the service).
 
 ### 9.2 Integration tests (`MicroZenApiFactory`, real pipeline)
 
 `TestAuthHandler` today sets `NameIdentifier = "test-user"` for every authenticated request. Extend it: when a header `X-Test-Sub` is present, use that value as the `sub` / `NameIdentifier` claim. Keep the existing header so `ServiceAuthorizationTests` is unaffected.
 
-- Over the JSON transcoding routes, two callers (sub A-user, sub B-user) against data seeded in the factory's InMemory DB: for every route in `ServiceAuthorizationTests.ProtectedEndpoints()` plus the routes added for the other RPCs (`PUT /api/v1/client/{id}`, `POST /api/v1/client/{id}/allow`, `POST /api/v1/client/{id}/disallow`, `PUT /api/v1/organization/{id}/enable`, `GET /api/v1/clients`, `GET /api/v1/organizations`, `GET /api/v1/clients/api-key/{value}`, `GET /api/v1/client/{id}/allowed-clients`, the three API-key routes): A-user against B data -> 404 (or empty 200 for lists), A-user against A data -> 2xx. This catches a service that was missed in DI wiring.
-- Token with no UUID `sub` -> 403.
+- Over the JSON transcoding routes, two callers (sub A-user, sub B-user) against data seeded in the factory's InMemory DB: for every route in `ServiceAuthorizationTests.ProtectedEndpoints()` plus the routes added for the other RPCs (`PUT /api/v1/client/{id}`, `POST /api/v1/client/{id}/allow`, `POST /api/v1/client/{id}/disallow`, `PUT /api/v1/organization/{id}/enable`, `GET /api/v1/clients`, `GET /api/v1/organizations`, the three API-key routes; not the two `X-API-Key` routes, which #146 tests): A-user against B data -> 403 (or empty 200 for lists), A-user against a missing id -> 404, A-user against A data -> 2xx. This catches a service that was missed in DI wiring.
+- Token with no UUID `sub` (including the Entra, Auth0 and Google shapes `auth0|abc`, a numeric string) -> 403.
 - Existing tests (`UnauthenticatedCall_IsRejectedWith401`, `AuthenticatedCall_PassesAuthGate`) must still pass. `AuthenticatedCall_PassesAuthGate` uses `test-user` (not a Guid): it asserts "not 401", and 403 satisfies that, so it still passes. Keep it unchanged.
 
 ### 9.3 Cognito JWT integration tests (`CognitoJwtIntegrationTests`, `JwtTestHost`, `FakeOidcAuthority`)
@@ -381,8 +411,8 @@ Today these prove token validation only. Add a small group proving the **claim r
 
 Required in the PR description and again in the PR's CI evidence:
 
-1. After writing the tests, temporarily make `TenantAccessService` return unscoped sets (`ClientsFor => db.Clients`, `OrganizationIdsOf => all org ids`, `IsMember => true`). Run the new tests. Every cross-tenant test in 9.1 and 9.2 must fail; list the count that failed. If any cross-tenant test still passes, it is vacuous: fix it.
-2. Mutation spot checks, each must be caught by at least one named test: remove the explicit `u.DeletedOn == null` in `OrganizationsForIncludingDeleted`; swap `Disable`'s scoped query back to `FindAsync`; drop the tenant predicate from `GetManyClients`' `total` query only (paging test must fail); drop the credential ownership check in `AuthorizeClients`.
+1. After writing the tests, temporarily make `TenantAccessService` return unscoped sets (`ClientsFor => db.Clients`, `OrganizationIdsOf => all org ids`, `IsMemberAsync => true`). Run the new tests. Every cross-tenant test in 9.1 and 9.2 must fail; list the count that failed. If any cross-tenant test still passes, it is vacuous: fix it.
+2. Mutation spot checks, each must be caught by at least one named test: remove the explicit `u.DeletedOn == null` in `IsMemberIncludingDeletedOrgAsync`; swap `DisableOrganization` back to `FindAsync`; remove the `RequireMemberAsync` call from one by-id RPC; drop the tenant predicate from `GetManyClients`' `total` query only (paging test must fail); drop the credential ownership check in `AuthorizeClients`; map a cross-tenant result to `NotFound` (the status assertion must fail).
 3. Restore the fix and show the same tests pass.
 4. Do not edit existing assertions to make them pass. Existing tests change only in how the service is constructed (4.5).
 
@@ -396,33 +426,35 @@ Required in the PR description and again in the PR's CI evidence:
 
 | # | Risk | Mitigation |
 | --- | --- | --- |
-| R1 | **Lockout on deploy.** No memberships exist anywhere (fact 2). | Backfill script before deploy (7, 8). Q1 decides owners. |
-| R2 | Under-blocking: a new RPC or a missed `db.Clients` read bypasses tenancy. | RPCs read through `ITenantAccessService`; the 9.2 route-by-route integration test; code review checklist: no `db.Clients` / `db.Organizations` / `db.ClientAPIKeys` / `db.OAuth2ClientCredentials` in `Services/*` except through the service. A cheap guard: an architecture test that scans `Services/*.cs` source for those four `db.X` accesses and fails (shortcut; replaceable by an analyzer). |
-| R3 | Over-blocking: legitimate callers get 404. | Owning-org tests (9.1); smoke test after deploy (8.5). |
+| R1 | ~~Lockout on deploy.~~ Removed: the app is not live and data starts clean (Q1). | n/a |
+| R2 | Under-blocking: a new RPC or a missed `db.Clients` read bypasses tenancy. | Every by-id RPC calls `RequireMemberAsync` and every list RPC goes through `ITenantAccessService`; the 9.2 route-by-route integration test; code review checklist: no `db.Clients` / `db.Organizations` / `db.ClientAPIKeys` / `db.OAuth2ClientCredentials` read in `Services/*` that is not followed by a membership check or built on `ClientsFor` / `OrganizationsFor`. A cheap guard: an architecture test that scans `Services/*.cs` and fails when a user RPC has no `ITenantAccessService` call (shortcut; replaceable by an analyzer). The two API-key RPCs are on an explicit allow-list in that test. |
+| R3 | Over-blocking: legitimate callers get `PermissionDenied`. | Owning-org tests (9.1); smoke test after merge (8.3). |
 | R4 | Membership keyed on bare Guid, not (issuer, sub). | Acceptable for Cognito/Supabase UUIDs; revisit with the identity link table when non-Guid providers land. |
 | R5 | `IgnoreQueryFilters()` in `EnableOrganization` also disables the user filter. | Explicit `u.DeletedOn == null` + a dedicated test + a mutation check (9.4). |
-| R6 | Any member can disable the org, rotate keys, read every client secret (no roles). | Documented. Q4. |
-| R7 | Self-serve org creation lets any authenticated user create unlimited orgs. | Documented. Q3. |
-| R8 | Behavior change on `UpsertOrganization` with unknown non-zero id (no longer creates). | Q6; test documents it. |
+| R6 | Any member can disable the org, rotate keys, read every client secret (no roles). | Accepted for #79 (Q4). Roles are issue #145. |
+| R7 | Self-serve org creation lets any authenticated user create unlimited orgs. | Accepted (Q3). |
+| R8 | Behavior change on `UpsertOrganization` with unknown non-zero id (no longer creates). | Accepted (Q6); test documents it. |
 | R9 | Constructor changes break ~8 existing test classes. | `TenantTestKit` helper (4.5). |
-| R10 | Consumers of `MicroZen.Core` that poll with only an API key stay blocked (fact 4). | Not caused by #79; tracked as Q7. |
-| R11 | N+1 / slow queries. | One SQL statement via IQueryable subquery; unique index on `UserId`; the join table already has `OrganizationUserId` indexed. Add a `Where(UserId)` index check to review. |
+| R10 | Another tenant can learn that an id exists (`PermissionDenied` vs `NotFound`). | Accepted by Bo (Q8, section 6). Not a data leak: no data is returned. |
+| R11 | N+1 / slow queries. | One SQL statement via IQueryable subquery for lists; one extra indexed lookup per by-id call; unique index on `UserId`; the join table already has `OrganizationUserId` indexed. |
 
 ---
 
-## 11. Open questions for Bo (each with a recommended default)
+## 11. Decisions (Bo, 2026-12-23). No open questions remain.
 
-| # | Question | Recommended default |
-| --- | --- | --- |
-| Q1 | Who owns the existing orgs on rollout, and is "creator becomes only member" enough until member-management RPCs exist? | Operator supplies a list of (org id -> owner `sub`) and runs the backfill. Ship #79 first; build member management next. If the dashboard needs invite before release, hold the deploy, not the merge. |
-| Q2 | `OrganizationUser.Email` is required. If the token has no `email` claim, create the row with empty email or reject the org create? | Create with empty string; fill it in when member management arrives. |
-| Q3 | May any authenticated, mappable user create organizations? | Yes in v1 (needed for bootstrap). Add per-user limits later if abused. |
-| Q4 | Do we need roles (owner / admin / member) now? | No. Membership = full access in v1. The `Permission` enum stays only if roles are the next issue; otherwise delete it with the dead policy code. Roles then become a column on the join table. |
-| Q5 | May a client in org A allow-list a credential that belongs to org B (cross-org service calls)? | No in v1: credential must be in the caller's orgs. A real cross-org sharing feature would need an explicit invitation flow, because allow-listing exposes the other org's client secret through `GetAllowedOAuthClientCredentials`. |
-| Q6 | Does anything rely on `UpsertOrganization` with a non-zero, non-existent id creating a new org? | No (the id is ignored on create). Confirm against `MicroZen.Web` before merge; if it does rely, send `Id = 0` there. |
-| Q7 | Fix the API-key path for `MicroZen.Core` polling (attach `APIKeyAuthPolicy`, register `APIKeyHandler`, restrict to the key's own client) in this PR or as its own issue? | Own issue, filed before #79 ships, because it needs a product decision on whether package consumers authenticate with an API key or a bearer token. #79 does not make it worse (4.6). |
-| Q8 | Is `NotFound` (not `PermissionDenied`) for cross-tenant by-id calls acceptable to the dashboard and to anyone reading the issue? | Yes (section 6). |
-| Q9 | For Entra, Auth0, Google: accept "403 until an identity link table exists", or add the link table to #79? | Accept 403; separate issue per provider rollout (#71 to #73). |
+Bo answered Q1, Q4, Q8, Q9 directly and posted them on #79. Q2, Q3, Q5, Q6 took the recommended default; Bo did not change them. Q7 was closed by #144.
+
+| # | Question | Status | Answer |
+| --- | --- | --- | --- |
+| Q1 | Who owns existing orgs on rollout; is "creator becomes only member" enough? | **DECIDED** (Bo) | The app is not live. No backfill, no data migration, no deploy note, no lockout risk. Data starts clean. The creator becomes the only member (4.7) until member-management RPCs exist. |
+| Q2 | `OrganizationUser.Email` is required. If the token has no `email` claim? | **DECIDED** (default) | Create the row with an empty string; fill it in when member management arrives. |
+| Q3 | May any authenticated, mappable user create organizations? | **DECIDED** (default) | Yes (needed for bootstrap). Add per-user limits later if abused. |
+| Q4 | Roles (owner / admin / member) now? | **DECIDED** (Bo) | No. Membership = full access. Roles are issue [#145](https://github.com/MicroZenHub/MicroZen/issues/145), "Roles for organization members (owner / admin / member)". `// ROLES(#145)` markers show where they attach (3, 4.2, 4.4). The unused `Permission` enum stays as vocabulary for #145. |
+| Q5 | May a client in org A allow-list a credential from org B? | **DECIDED** (default) | No. The credential's client must be in the caller's orgs, else `PermissionDenied` (3.1). A real sharing feature would need its own invitation flow. |
+| Q6 | Does anything rely on `UpsertOrganization` with a non-zero, non-existent id creating an org? | **DECIDED** (default) | No. Non-zero unknown id -> `NotFound`. Check `MicroZen.Web` sends `Id = 0` for creates when implementing; a mismatch there is a web-side fix. |
+| Q7 | Fix the API-key path for `MicroZen.Core` polling? | **CLOSED by #144 / PR #146** | Done: `X-API-Key` scheme, `APIKeyAuthenticationHandler`, `IAPIKeyClientResolver`, `[Authorize(Policy = Constants.APIKeyAuthPolicy)]` on the two RPCs, each limited to the key's own client. #79 leaves them alone (4.6). |
+| Q8 | `NotFound` or `PermissionDenied` for cross-tenant by-id calls? | **DECIDED** (Bo) | `PermissionDenied` for every cross-tenant call. No security through obscurity (section 6). |
+| Q9 | Entra, Auth0, Google: 403 until an identity link table exists? | **DECIDED** (Bo) | Yes, 403 is acceptable. Separate issue per provider rollout (#71 to #73). |
 
 ---
 
@@ -430,13 +462,17 @@ Required in the PR description and again in the PR's CI evidence:
 
 Maps to the issue's acceptance list:
 
-- [ ] A claims-reading convention: `ICallerIdentityResolver` reads the raw `sub` (config-overridable), parses a Guid, fails closed. Used by all four services. Audit fields (`CreatedBy`, `ModifiedBy`, `DeletedBy`) populated where the TODOs sit.
-- [ ] A tenant mechanism: `ITenantAccessService` (scoped `IQueryable` approach) enforces the rules in section 3 on every RPC of `ClientsGrpcService`, `OrganizationsService`, `OrganizationUsersService` and `ClientApiKeysService`. List endpoints are scoped to the caller's org set.
+- [ ] A claims-reading convention: `ICallerIdentityResolver` reads the raw `sub` (config-overridable), parses a Guid, fails closed (`PermissionDenied`). Used by all four services. Audit fields (`CreatedBy`, `ModifiedBy`, `DeletedBy`) populated where the TODOs sit.
+- [ ] A tenant mechanism: `ITenantAccessService` enforces the rules in section 3 on every user RPC of `ClientsGrpcService`, `OrganizationsService`, `OrganizationUsersService` and `ClientApiKeysService`: lists are scoped to the caller's org set, by-id calls return `NotFound` for a missing id and `PermissionDenied` for another organization's data. The two API-key RPCs are unchanged (4.6).
+- [ ] Membership is the only rule: no roles. `// ROLES(#145)` markers sit at the check sites and the code or PR description points at issue #145.
 - [ ] Issue blocker 3 closed with evidence: `UserId` is an unencrypted `uuid`; tests show the lookup works and is not keyed on any encrypted column.
 - [ ] Dead `PolicyAttribute` / `PolicyFilter` / `IPolicy<T>` removed; every `// TODO - Add [Policy...]` comment removed or replaced.
 - [ ] Soft-delete interactions behave as in section 5, each with a test, no `FindAsync` left on tenant-owned tables.
-- [ ] Org-creation bootstrap (4.7) and the unique-index migration (7), dev seed `SeedDevData:UserId`.
+- [ ] Org-creation bootstrap (4.7), the unique-index migration (7) and the dev seed `SeedDevData:UserId`.
 - [ ] Tests in section 9 pass; cross-tenant tests are shown to fail on the unscoped version (9.4) and the result is recorded in the PR.
-- [ ] Backfill script + deploy note included for existing data.
+- [ ] Entra, Auth0 and Google callers get 403, with a test for a non-Guid `sub`.
+- [ ] Existing `#146` tests (API-key RPCs, per-RPC `[Authorize]` guard) still pass unchanged.
 - [ ] CI gate green (`scripts/check.sh`).
 - [ ] `.kiro/steering/structure.md` line "Per-organization tenant/ownership isolation is not yet implemented (follow-up issue #79)" updated to describe the new behavior.
+
+No backfill script, deploy note or lockout plan is part of this work (Q1).
