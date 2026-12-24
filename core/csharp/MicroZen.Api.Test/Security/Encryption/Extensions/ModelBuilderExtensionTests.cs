@@ -25,9 +25,6 @@ public class ModelBuilderExtensionTests : IDisposable
 
 	public ModelBuilderExtensionTests()
 	{
-		// Required by MicroZenContext.OnModelCreating (column encryption).
-		Environment.SetEnvironmentVariable("EncryptionKey", "1234567890");
-
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase(databaseName: $"ModelBuilderExtensionTests_{Guid.NewGuid():N}")
 			.Options;
@@ -108,6 +105,5 @@ public class ModelBuilderExtensionTests : IDisposable
 	public void Dispose()
 	{
 		GC.SuppressFinalize(this);
-		Environment.SetEnvironmentVariable("EncryptionKey", null);
 	}
 }

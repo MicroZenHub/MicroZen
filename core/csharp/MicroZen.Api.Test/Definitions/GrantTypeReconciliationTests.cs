@@ -39,9 +39,6 @@ public class GrantTypeReconciliationTests : IDisposable
 
 	public GrantTypeReconciliationTests()
 	{
-		// Required by MicroZenContext.OnModelCreating (column encryption).
-		Environment.SetEnvironmentVariable("EncryptionKey", "1234567890");
-
 		// A unique database name isolates this fixture from other test classes.
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase(databaseName: $"GrantTypeReconciliationTests_{Guid.NewGuid():N}")
@@ -192,6 +189,5 @@ public class GrantTypeReconciliationTests : IDisposable
 	public void Dispose()
 	{
 		GC.SuppressFinalize(this);
-		Environment.SetEnvironmentVariable("EncryptionKey", null);
 	}
 }

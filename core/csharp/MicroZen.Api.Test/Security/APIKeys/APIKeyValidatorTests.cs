@@ -13,7 +13,6 @@ public class APIKeyValidatorTests : IDisposable
 
 	public APIKeyValidatorTests()
 	{
-		Environment.SetEnvironmentVariable("EncryptionKey", "1234567890");
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase(databaseName: "APIKeyValidatorTests")
 			.Options;
@@ -155,6 +154,5 @@ public class APIKeyValidatorTests : IDisposable
 	public void Dispose()
 	{
 		GC.SuppressFinalize(this);
-		Environment.SetEnvironmentVariable("EncryptionKey", null);
 	}
 }

@@ -30,9 +30,6 @@ public class SoftDeleteQueryFilterTests : IDisposable
 
 	public SoftDeleteQueryFilterTests()
 	{
-		// Required by MicroZenContext.OnModelCreating (column encryption).
-		Environment.SetEnvironmentVariable("EncryptionKey", "1234567890");
-
 		// A unique database name isolates this fixture from other test classes.
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase(databaseName: $"SoftDeleteQueryFilterTests_{Guid.NewGuid():N}")
@@ -240,6 +237,5 @@ public class SoftDeleteQueryFilterTests : IDisposable
 	public void Dispose()
 	{
 		GC.SuppressFinalize(this);
-		Environment.SetEnvironmentVariable("EncryptionKey", null);
 	}
 }
