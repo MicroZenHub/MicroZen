@@ -36,6 +36,12 @@ public interface IAuthProviderUnderTest
 
 	/// <summary>Registers the provider's JWT validation exactly as the real entry point does.</summary>
 	void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, GrantType[] grantTypes);
+
+	/// <summary>
+	/// Configuration the provider reads (for example <c>MicroZen:Supabase:Issuers</c>), merged by
+	/// <see cref="JwtTestHost"/> over the defaults. A config passed to <c>StartAsync</c> wins over this.
+	/// </summary>
+	IReadOnlyDictionary<string, string?> Configuration => new Dictionary<string, string?>();
 }
 
 /// <summary>
@@ -54,9 +60,13 @@ public sealed class JwtTestHost : IAsyncDisposable
 
 	public HttpClient Client { get; }
 
-	private JwtTestHost(WebApplication app, CoreState state)
+	/// <summary>The configuration the host was built with.</summary>
+	public IConfiguration Configuration { get; }
+
+	private JwtTestHost(WebApplication app, CoreState state, IConfiguration configuration)
 	{
 		_app = app;
+		Configuration = configuration;
 		_state = state;
 		Client = app.GetTestClient();
 	}
@@ -64,10 +74,22 @@ public sealed class JwtTestHost : IAsyncDisposable
 	/// <summary>
 	/// Starts a host that accepts <paramref name="grantTypes"/> for the clients in <paramref name="registrations"/>.
 	/// </summary>
+	public static Task<JwtTestHost> StartAsync(
+		IAuthProviderUnderTest provider,
+		FakeOidcAuthority authority,
+		IEnumerable<Credentials> registrations,
+		params GrantType[] grantTypes) =>
+		StartAsync(provider, authority, registrations, null, grantTypes);
+
+	/// <summary>
+	/// Same, with <paramref name="config"/> added to the host configuration. Order, last wins: the harness defaults,
+	/// <see cref="IAuthProviderUnderTest.Configuration"/>, then <paramref name="config"/>.
+	/// </summary>
 	public static async Task<JwtTestHost> StartAsync(
 		IAuthProviderUnderTest provider,
 		FakeOidcAuthority authority,
 		IEnumerable<Credentials> registrations,
+		IReadOnlyDictionary<string, string?>? config,
 		params GrantType[] grantTypes)
 	{
 		var builder = WebApplication.CreateBuilder();
@@ -78,6 +100,8 @@ public sealed class JwtTestHost : IAsyncDisposable
 			["MicroZen:AuthorityUrl"] = "http://localhost",
 			["MicroZen:APIKey"] = "test-key",
 		});
+		builder.Configuration.AddInMemoryCollection(provider.Configuration);
+		if (config is not null) builder.Configuration.AddInMemoryCollection(config);
 
 		// Core state is normally filled by polling the MicroZen authority over gRPC. Tests fill it directly.
 		var state = new CoreState(
@@ -106,7 +130,7 @@ public sealed class JwtTestHost : IAsyncDisposable
 		var resolver = new MicroZen.Api.Security.Identity.CallerIdentityResolver(builder.Configuration);
 		app.MapGet(WhoAmIPath, (Microsoft.AspNetCore.Http.HttpContext http) => resolver.GetUserId(http.User)?.ToString() ?? "null").RequireAuthorization();
 		await app.StartAsync();
-		return new JwtTestHost(app, state);
+		return new JwtTestHost(app, state, builder.Configuration);
 	}
 
 	/// <summary>Replaces the allowed-client list, as a successful poll of the MicroZen authority would.</summary>

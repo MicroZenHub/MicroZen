@@ -5,6 +5,7 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using MicroZen.Core.State;
+using MicroZen.Grpc.V1;
 
 namespace MicroZen.Auth.Cognito.Flows;
 
@@ -25,7 +26,8 @@ internal static class LazyBearer
 		// State is backed by a BehaviorSubject, so subscribing yields the latest value synchronously.
 		var current = state.State.Take(1).Wait();
 		if (current is not { } value) return [];
-		return value.ClientCredentials.GroupBy(
+		// Only AWS registrations are Cognito pools; other providers' clients share this state.
+		return value.ClientCredentials.Where(c => c.Provider == Provider.Aws).GroupBy(
 			c => new { c.UserPoolId, c.Region },
 			c => new { c.ClientId, c.ClientSecret },
 			(pool, clients) =>

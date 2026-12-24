@@ -118,6 +118,10 @@ enum Provider {
   Azure = 1;
   // Google Identity Platform
   Google = 2;
+  // Supabase Auth
+  Supabase = 3;
+  // Auth0
+  Auth0 = 4;
 }
 
 enum CredentialsType {

@@ -78,6 +78,7 @@ public class OAuth2ClientCredentials
 			Name = Client?.Name ?? "Unknown",
 			ClientId = OAuth2ClientId,
 			ClientSecret = OAuth2ClientSecret,
+			Provider = Provider,
 		};
 	}
 }
