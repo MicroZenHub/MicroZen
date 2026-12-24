@@ -17,7 +17,9 @@ using MicroZen.Api.Services;
 using MicroZen.Core.Api.Services;
 using MicroZen.Api.Context;
 using MicroZen.Auth.Cognito;
+using MicroZen.Auth.Supabase;
 using static MicroZen.Data.Context.Variables;
+using MicroZen.Core;
 using MicroZen.Core.Definitions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -54,7 +56,19 @@ var policies = new Dictionary<string, AuthorizationPolicy>()
 			.AddRequirements(new APIKeyRequirement()).Build()
 	},
 };
-builder.Services.AddMicroZenCognito(policies, OAuth2GrantType.AuthorizationCodeWithPKCE);
+// One identity provider per API instance. Add a case here for each new provider package.
+var authProvider = builder.Configuration["MicroZen:Provider"] ?? "cognito";
+switch (authProvider.ToLowerInvariant())
+{
+	case "cognito":
+		builder.Services.AddMicroZenCognito(policies, OAuth2GrantType.AuthorizationCodeWithPKCE);
+		break;
+	case "supabase":
+		builder.Services.AddMicroZenSupabase(policies, OAuth2GrantType.AuthorizationCodeWithPKCE);
+		break;
+	default:
+		throw new InvalidOperationException($"MicroZen:Provider '{authProvider}' is not supported. Use 'cognito' or 'supabase'.");
+}
 // X-API-Key authentication for service-to-service callers (MicroZen.Core polling).
 // Only endpoints that opt in with [Authorize(Policy = Constants.APIKeyAuthPolicy)] use it.
 builder.Services.AddScoped<IAPIKeyClientResolver, APIKeyClientResolver>();
@@ -116,7 +130,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseCors(AllowAllCorsPolicy);
-app.UseMicroZenCognito(); // enforces [Authorize]; must run after UseCors()
+app.UseMicroZenAuth(); // enforces [Authorize]; must run after UseCors()
 app.UseSwagger();
 app.UseSwaggerUI(c =>
 {
