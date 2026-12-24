@@ -21,7 +21,7 @@ To get started, follow these steps:
 1. Sign up for a MicroZen account at [https://microzen.io](https://microzen.io) (or you can run our API on your own servers as well by following the instructions provided in this repository).
 2. Create your first MicroZen client, specifying the type as an OAuth2 Server Resource.
 3. Click the "Get Client Key" button to generate an API key for your client.
-4. Install the provider NuGet package in your project (for AWS Cognito: `MicroZen.Auth.Cognito`; for Supabase: `MicroZen.Auth.Supabase`).
+4. Install the provider NuGet package in your project (for AWS Cognito: `MicroZen.Auth.Cognito`; for Supabase: `MicroZen.Auth.Supabase`; for Google: `MicroZen.Auth.Google`).
 5. Add the following configuration variables either to your `appsettings.json` files or to an environment variable:
 
 `appsettings.json` format
@@ -86,6 +86,8 @@ app.UseMicroZenCognito();
 [...]
 ```
 
+For Google, install `MicroZen.Auth.Google` and call `AddMicroZenGoogle(grantTypes: OAuth2GrantType.AuthorizationCodeWithPKCE)` and `app.UseMicroZenGoogle()` the same way. Callers must send the Google **ID token**, not the access token.
+
 > _**Note**_: There is no need to call either `app.UseAuthentication()` or
 > `app.UseAuthorization()`. Both are handled by `UseMicroZenCognito()`.
 
@@ -107,6 +109,8 @@ Below you can find information on getting setup with the specific OAuth2 Provide
 [Supabase](../MicroZen.Auth.Supabase/README.md)
 
 [Microsoft Entra](../MicroZen.Auth.Entra/README.md)
+
+[Google](../MicroZen.Auth.Google/README.md)
 
 # Adding a provider
 

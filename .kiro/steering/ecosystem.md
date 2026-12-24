@@ -84,7 +84,7 @@ pattern; consumers import only the provider package they need:
   and refresh token.
 - **`MicroZen.Auth.Entra`** - Microsoft Azure Entra (done; `core/csharp/MicroZen.Auth.Entra`).
 - **`MicroZen.Auth.Auth0`** - Auth0 (done, #72; Okta is a separate provider, #155).
-- **`MicroZen.Auth.Google`** - Google Auth.
+- **`MicroZen.Auth.Google`** - Google Auth (done: validates Google ID tokens).
 - Further providers follow the same `MicroZen.Auth.<Provider>` pattern.
 
 Do not add new providers to `MicroZen.Core`: each new provider is its own
@@ -96,7 +96,7 @@ Do not add new providers to `MicroZen.Core`: each new provider is its own
 2. Supabase (first-class; business priority) (done, #70).
 3. Microsoft Azure Entra (done).
 4. Auth0 (done, #72). Okta follows in #155.
-5. Google Auth.
+5. Google Auth (done).
 6. Others, same pattern.
 
 ## 4. Supported auth flows and gaps
@@ -126,6 +126,16 @@ Only two handlers are implemented
 Any other grant type reaches a `NotImplementedException` in
 `AddOAuth2JwtAuthentication`. The API itself is wired with
 **Authorization Code with PKCE** (`MicroZen.Api/Program.cs`).
+
+### What works (Google)
+
+`MicroZen.Auth.Google` (`GoogleAuthProvider.cs`, `Flows/`) validates Google **ID tokens** only; Google access tokens are
+opaque and are rejected with 401.
+
+- **Authorization Code**, **Authorization Code with PKCE**, **Device Authorization** and **Refresh Token** (one handler).
+- **Client Credentials** is not supported (Google OAuth clients have no such grant): it throws `NotImplementedException`.
+- The `aud` claim must be a client registered in MicroZen with provider Google. A Google `sub` is not a Guid, so it
+  gets 403 on the MicroZen API's tenant-scoped RPCs until the identity link table (#154) exists.
 
 ### Documented gaps (intend to file issues and build out)
 
