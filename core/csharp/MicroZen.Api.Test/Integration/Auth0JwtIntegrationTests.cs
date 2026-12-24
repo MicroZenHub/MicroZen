@@ -385,7 +385,10 @@ public class Auth0JwtIntegrationTests
 		host.Publish([Auth0ProviderUnderTest.Client(Allowed)]);
 		var token = authority.MintRaw(Issuer, new Dictionary<string, object?>
 		{
-			["sub"] = "auth0|abc123", ["aud"] = Api, ["azp"] = Allowed, ["scope"] = Scope,
+			["sub"] = "auth0|abc123",
+			["aud"] = Api,
+			["azp"] = Allowed,
+			["scope"] = Scope,
 		});
 		Equal(HttpStatusCode.OK, (await host.CallAsync(token)).StatusCode);
 	}
@@ -398,7 +401,10 @@ public class Auth0JwtIntegrationTests
 		await using var host = await JwtTestHost.StartAsync(new Auth0ProviderUnderTest(), authority, [], grant);
 		var token = authority.MintRaw(Issuer, new Dictionary<string, object?>
 		{
-			["sub"] = machine ? Allowed + "@clients" : "auth0|abc123", ["aud"] = Api, ["azp"] = Allowed, ["scope"] = Scope,
+			["sub"] = machine ? Allowed + "@clients" : "auth0|abc123",
+			["aud"] = Api,
+			["azp"] = Allowed,
+			["scope"] = Scope,
 		});
 		Equal(HttpStatusCode.Unauthorized, (await host.CallAsync(token)).StatusCode);
 	}
@@ -413,7 +419,10 @@ public class Auth0JwtIntegrationTests
 		await using var host = await JwtTestHost.StartAsync(new Auth0ProviderUnderTest(), elsewhere, [Auth0ProviderUnderTest.Client(Allowed)], grant);
 		var token = elsewhere.MintRaw(Issuer, new Dictionary<string, object?>
 		{
-			["sub"] = machine ? Allowed + "@clients" : "auth0|abc123", ["aud"] = Api, ["azp"] = Allowed, ["scope"] = Scope,
+			["sub"] = machine ? Allowed + "@clients" : "auth0|abc123",
+			["aud"] = Api,
+			["azp"] = Allowed,
+			["scope"] = Scope,
 		}, key);
 		Equal(HttpStatusCode.Unauthorized, (await host.CallAsync(token)).StatusCode);
 	}

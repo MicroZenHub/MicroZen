@@ -28,7 +28,9 @@ public class Auth0IdentityTests
 	{
 		var claims = new Dictionary<string, object?>
 		{
-			["sub"] = sub, ["aud"] = Auth0ProviderUnderTest.Audience, ["azp"] = Allowed,
+			["sub"] = sub,
+			["aud"] = Auth0ProviderUnderTest.Audience,
+			["azp"] = Allowed,
 			["scope"] = Auth0ProviderUnderTest.RequiredScope,
 		};
 		foreach (var (k, v) in extra ?? []) claims[k] = v;
