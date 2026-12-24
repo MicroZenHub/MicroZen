@@ -9,7 +9,7 @@
   "devDependencies": {
     "@nx/dotnet": "24.1.1",
     "nx": "24.1.1",
-    "prettier": "3.10.2"
+    "prettier": "3.10.3"
   },
   "nx": {
     "includedScripts": []
