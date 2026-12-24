@@ -540,8 +540,13 @@ public class EntraJwtIntegrationTests
 			GrantType.AuthorizationCode, GrantType.AuthorizationCodeWithPKCE, GrantType.DeviceAuthorization, GrantType.RefreshToken);
 		var claims = new Dictionary<string, object?>
 		{
-			["ver"] = V2, ["tid"] = EntraProviderUnderTest.TenantA, ["aud"] = EntraProviderUnderTest.ApiId, ["azp"] = Allowed,
-			["scp"] = "api/read", ["sub"] = "s", ["oid"] = UserOid,
+			["ver"] = V2,
+			["tid"] = EntraProviderUnderTest.TenantA,
+			["aud"] = EntraProviderUnderTest.ApiId,
+			["azp"] = Allowed,
+			["scp"] = "api/read",
+			["sub"] = "s",
+			["oid"] = UserOid,
 		};
 		var token = provider.Authority(EntraProviderUnderTest.TenantA, V2).MintRaw(EntraProviderUnderTest.V2Issuer(EntraProviderUnderTest.TenantA), claims);
 		Equal(HttpStatusCode.OK, (await host.CallAsync(token)).StatusCode);
