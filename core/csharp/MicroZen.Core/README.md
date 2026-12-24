@@ -21,7 +21,7 @@ To get started, follow these steps:
 1. Sign up for a MicroZen account at [https://microzen.io](https://microzen.io) (or you can run our API on your own servers as well by following the instructions provided in this repository).
 2. Create your first MicroZen client, specifying the type as an OAuth2 Server Resource.
 3. Click the "Get Client Key" button to generate an API key for your client.
-4. Install the provider NuGet package in your project (for AWS Cognito: `MicroZen.Auth.Cognito`).
+4. Install the provider NuGet package in your project (for AWS Cognito: `MicroZen.Auth.Cognito`; for Supabase: `MicroZen.Auth.Supabase`).
 5. Add the following configuration variables either to your `appsettings.json` files or to an environment variable:
 
 `appsettings.json` format
@@ -103,6 +103,8 @@ app.UseMicroZenCognito();
 Below you can find information on getting setup with the specific OAuth2 Providers that MicroZen officially supports.
 
 [AWS Cognito](../MicroZen.Auth.Cognito/README.md)
+
+[Supabase](../MicroZen.Auth.Supabase/README.md)
 
 # Adding a provider
 

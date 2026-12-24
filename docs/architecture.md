@@ -108,7 +108,7 @@ in the reusable `MicroZen.Core` library and the `MicroZen.Auth.Cognito` provider
 The diagram below shows a typical authorized request from a client (the dashboard
 or any other gRPC/JSON client) through the API, auth, and data layers. The JWT
 here is the **catalogued-client** token validated against AWS Cognito; it is not
-the dashboard's Supabase user-login token, which never reaches this API.
+the dashboard's Supabase user-login token, which does not reach this API unless `MicroZen:Provider=supabase` is set and the dashboard sends it.
 
 ```mermaid
 flowchart TD

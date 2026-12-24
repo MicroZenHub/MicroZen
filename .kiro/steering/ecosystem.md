@@ -66,8 +66,9 @@ Supabase as a peer of Cognito, Entra, Auth0, and Google.
   `Provider` enum (`MicroZen.Api/Protos/client.proto`) and the dashboard's
   `MicroZenProvider` enum both model **AWS, Azure, Google**. These are stored and
   displayed, but only AWS Cognito has a working auth implementation.
-- Supabase appears as a provider only for _dashboard login_ today; it is **not**
-  yet a `MicroZenProvider`/`Provider` value in the catalogued-client model.
+- Supabase is a `Provider` value (`Supabase = 3`) and has its own package,
+  `MicroZen.Auth.Supabase` (select it on the API with `MicroZen:Provider=supabase`).
+  The dashboard's own provider lists still need it (MicroZen.Web #23).
 
 ### Target state (roadmap)
 
@@ -77,8 +78,10 @@ pattern; consumers import only the provider package they need:
 - **`MicroZen.Core`** - shared, provider-independent code (state, config, gRPC
   client to the MicroZen authority, grant-type definitions, JWT plumbing).
 - **`MicroZen.Auth.Cognito`** - AWS Cognito provider (done).
-- **`MicroZen.Auth.Supabase`** - Supabase provider. First-class, given the
-  business move to Supabase.
+- **`MicroZen.Auth.Supabase`** - Supabase provider (done, #70). First-class, given
+  the business move to Supabase. It validates Supabase access tokens (`RS256` and
+  `ES256` only) against the project JWKS, and takes authorization code with PKCE
+  and refresh token.
 - **`MicroZen.Auth.Entra`** - Microsoft Azure Entra.
 - **`MicroZen.Auth.Auth0`** - Auth0 / Okta.
 - **`MicroZen.Auth.Google`** - Google Auth.
@@ -90,7 +93,7 @@ Do not add new providers to `MicroZen.Core`: each new provider is its own
 ### Provider rollout order (intended)
 
 1. AWS Cognito (done - the baseline).
-2. Supabase (first-class; business priority).
+2. Supabase (first-class; business priority) (done, #70).
 3. Microsoft Azure Entra.
 4. Auth0 / Okta.
 5. Google Auth.

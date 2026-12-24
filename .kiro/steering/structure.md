@@ -44,6 +44,8 @@ Backend - `core/csharp` holds `MicroZen.Core.sln` with three projects:
   `Definitions/`, the `IMicroZenAuthProvider` contract, `AddMicroZenAuth`).
 - `MicroZen.Auth.Cognito` - AWS Cognito provider package (`CognitoAuthProvider`,
   `Flows/`). One `MicroZen.Auth.<Provider>` project per provider.
+- `MicroZen.Auth.Supabase` - Supabase provider package (`SupabaseAuthProvider`,
+  `SupabaseOptions`, `Flows/`). The API picks one provider with `MicroZen:Provider`.
 - `MicroZen.Api.Test` - xUnit tests.
 
 ## Workspace conventions

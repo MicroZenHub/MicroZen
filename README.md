@@ -129,7 +129,7 @@ or Docker, and the one command above runs them. To run only these:
 dotnet test core/csharp/MicroZen.Core.sln --filter "FullyQualifiedName~Integration"
 ```
 
-To add a provider (for example Supabase), implement `IAuthProviderUnderTest` in
+To add a provider, implement `IAuthProviderUnderTest` in
 `Integration/Harness` and add a test class that reuses `FakeOidcAuthority` and `JwtTestHost`.
 
 # Contributing
