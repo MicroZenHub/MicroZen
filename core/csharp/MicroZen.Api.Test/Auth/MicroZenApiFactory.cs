@@ -38,23 +38,17 @@ public class MicroZenApiFactory : WebApplicationFactory<Program>
 
 	private readonly string _databaseName = $"MicroZenApiFactory_{Guid.NewGuid():N}";
 
-	public MicroZenApiFactory()
-	{
-		// AddMicroZenCognito reads IConfiguration while the host is being built — before
-		// ConfigureTestServices runs — so these must be visible as soon as
-		// builder.Configuration exists. Environment variables are read by the default
-		// configuration and are present from process start.
-		// Required by MicroZenContext column encryption.
-		Environment.SetEnvironmentVariable("EncryptionKey", "1234567890");
-		// A syntactically valid URL is enough; no network call is made during these tests.
-		Environment.SetEnvironmentVariable("MicroZen__AuthorityUrl", "https://localhost:7070");
-		Environment.SetEnvironmentVariable("MicroZen__APIKey", "mcz_test_0000000000000000000000000000000_00000000");
-	}
-
 	protected override void ConfigureWebHost(IWebHostBuilder builder)
 	{
 		// A non-Development environment skips MigrateAndSeedDevDataOnStart's seeding path.
 		builder.UseEnvironment("Testing");
+
+		// AddMicroZenCore reads IConfiguration while the host is being built, before ConfigureTestServices runs.
+		// Passing the settings to this host keeps them out of the process environment, which other test classes
+		// and factories share and run against in parallel (#164). A syntactically valid URL is enough; no network
+		// call is made during these tests.
+		builder.UseSetting("MicroZen:AuthorityUrl", "https://localhost:7070");
+		builder.UseSetting("MicroZen:APIKey", "mcz_test_0000000000000000000000000000000_00000000");
 
 		builder.ConfigureTestServices(services =>
 		{
@@ -78,17 +72,6 @@ public class MicroZenApiFactory : WebApplicationFactory<Program>
 				options.DefaultScheme = TestAuthHandler.SchemeName;
 			});
 		});
-	}
-
-	protected override void Dispose(bool disposing)
-	{
-		if (disposing)
-		{
-			Environment.SetEnvironmentVariable("EncryptionKey", null);
-			Environment.SetEnvironmentVariable("MicroZen__AuthorityUrl", null);
-			Environment.SetEnvironmentVariable("MicroZen__APIKey", null);
-		}
-		base.Dispose(disposing);
 	}
 
 	private static void RemoveDbContextRegistrations(IServiceCollection services)

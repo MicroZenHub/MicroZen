@@ -10,15 +10,9 @@ namespace MicroZen.Core.Api.Test.Auth;
 /// </summary>
 public class ProviderSwitchTests
 {
-	// shortcut: these factories are never disposed. MicroZenApiFactory clears process-wide environment variables on
-	// dispose, which would break a test class that is using its own factory at the same time. The hosts end with the test run.
 	private static WebApplicationFactory<Program> With(params (string Key, string Value)[] settings) =>
 		new MicroZenApiFactory().WithWebHostBuilder(b =>
 		{
-			// MicroZenApiFactory sets these as environment variables and clears them on dispose, which another test class
-			// can do while this host is starting. Repeat them as settings so this host never depends on that.
-			b.UseSetting("MicroZen:AuthorityUrl", "https://localhost:7070");
-			b.UseSetting("MicroZen:APIKey", "mcz_test_0000000000000000000000000000000_00000000");
 			foreach (var (key, value) in settings) b.UseSetting(key, value);
 		});
 

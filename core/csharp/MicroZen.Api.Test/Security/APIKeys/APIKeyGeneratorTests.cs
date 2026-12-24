@@ -12,7 +12,6 @@ public class APIKeyGeneratorTests
 
 	public APIKeyGeneratorTests()
 	{
-		Environment.SetEnvironmentVariable("EncryptionKey", "1234567890");
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase(databaseName: "APIKeyValidatorTests")
 			.Options;

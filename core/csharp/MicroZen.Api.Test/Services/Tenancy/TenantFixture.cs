@@ -23,7 +23,6 @@ public abstract class TenantFixture : IDisposable
 
 	protected TenantFixture()
 	{
-		Environment.SetEnvironmentVariable("EncryptionKey", "1234567890");
 		Options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase($"Tenancy_{Guid.NewGuid():N}")
 			.Options;
@@ -72,6 +71,5 @@ public abstract class TenantFixture : IDisposable
 	public void Dispose()
 	{
 		GC.SuppressFinalize(this);
-		Environment.SetEnvironmentVariable("EncryptionKey", null);
 	}
 }

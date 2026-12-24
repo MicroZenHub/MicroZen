@@ -59,9 +59,6 @@ public class OAuth2ClientCredentialsEncryptionTests : IDisposable
 
 	public OAuth2ClientCredentialsEncryptionTests()
 	{
-		// Required by MicroZenContext.OnModelCreating (column encryption).
-		Environment.SetEnvironmentVariable("EncryptionKey", "1234567890");
-
 		// InMemory only builds the model here; assertions never rely on it
 		// honoring value converters.
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
@@ -129,6 +126,5 @@ public class OAuth2ClientCredentialsEncryptionTests : IDisposable
 	public void Dispose()
 	{
 		GC.SuppressFinalize(this);
-		Environment.SetEnvironmentVariable("EncryptionKey", null);
 	}
 }

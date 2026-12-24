@@ -16,7 +16,6 @@ public class ClientApiKeysServiceTests : IDisposable
 
 	public ClientApiKeysServiceTests()
 	{
-		Environment.SetEnvironmentVariable("EncryptionKey", "1234567890");
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase(databaseName: $"ClientApiKeysServiceTests_{Guid.NewGuid():N}")
 			.Options;
@@ -188,6 +187,5 @@ public class ClientApiKeysServiceTests : IDisposable
 	public void Dispose()
 	{
 		GC.SuppressFinalize(this);
-		Environment.SetEnvironmentVariable("EncryptionKey", null);
 	}
 }
