@@ -24,7 +24,7 @@ when they disagree about a command or a path, the repo-local `tech.md`/
 MicroZen helps teams manage microservice-to-microservice authentication. It has
 two halves that are easy to confuse, so keep them distinct:
 
-1. **Drop-in auth packages** (the backend's `MicroZen.Core` + `MicroZen.Auth.Cognito` packages today).
+1. **Drop-in auth packages** (the backend's `MicroZen.Core` plus one `MicroZen.Auth.<Provider>` package each for Cognito, Supabase, Entra, Auth0 and Google).
    A service installs the package, points it at its MicroZen authority, and the
    package dynamically fetches the client IDs/secrets that are allowed to call
    it and wires up token validation. The goal: **add a new allowed client or
@@ -40,10 +40,10 @@ consumer pulls in only the provider they use.
 
 These are different and must not be conflated in code or docs:
 
-| Concern                    | What it authenticates                       | Where it lives today                                                                 | Provider today                                              |
-| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| **Dashboard user auth**    | A human logging into the MicroZen dashboard | `MicroZen.Web` -> `SupabaseAuthService`                                              | **Supabase** (email/password + Google, GitHub social login) |
-| **Catalogued client auth** | A microservice calling another microservice | `MicroZen` -> `MicroZen.Core` + `MicroZen.Auth.<Provider>` package + API `X-API-Key` | **AWS Cognito** (the only provider package today)           |
+| Concern                    | What it authenticates                       | Where it lives today                                                                 | Provider today                                                     |
+| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| **Dashboard user auth**    | A human logging into the MicroZen dashboard | `MicroZen.Web` -> `SupabaseAuthService`                                              | **Supabase** (email/password + Google, GitHub social login)        |
+| **Catalogued client auth** | A microservice calling another microservice | `MicroZen` -> `MicroZen.Core` + `MicroZen.Auth.<Provider>` package + API `X-API-Key` | **AWS Cognito, Supabase, Entra, Auth0, Google** (one package each) |
 
 So the dashboard's own login runs on Supabase; the auth _flows MicroZen manages
 for its users' services_ run (today) against AWS Cognito. The business has moved
@@ -58,17 +58,20 @@ Supabase as a peer of Cognito, Entra, Auth0, and Google.
 - The backend is split into `MicroZen.Core` (provider-independent: state,
   config, authority gRPC client, grant-type definitions, JWT plumbing, the
   `IMicroZenAuthProvider` contract and `AddMicroZenAuth`) and one package per
-  provider. Only **AWS Cognito** exists today, as `MicroZen.Auth.Cognito`
-  (`core/csharp/MicroZen.Auth.Cognito/CognitoAuthProvider.cs`). A provider
+  provider: `MicroZen.Auth.Cognito`, `.Supabase`, `.Entra`, `.Auth0` and `.Google`
+  (for example `core/csharp/MicroZen.Auth.Cognito/CognitoAuthProvider.cs`). A provider
   package implements `IMicroZenAuthProvider` and exposes one entry point
-  (`AddMicroZenCognito(...)` / `UseMicroZenCognito()`) that calls into Core.
-- The backend **data model is already ahead of the package**. The gRPC
-  `Provider` enum (`MicroZen.Api/Protos/client.proto`) and the dashboard's
-  `MicroZenProvider` enum both model **AWS, Azure, Google**. These are stored and
-  displayed, but only AWS Cognito has a working auth implementation.
-- Supabase is a `Provider` value (`Supabase = 3`) and has its own package,
-  `MicroZen.Auth.Supabase` (select it on the API with `MicroZen:Provider=supabase`).
-  The dashboard's own provider lists still need it (MicroZen.Web #23).
+  (`AddMicroZenCognito(...)` / `UseMicroZenCognito()`, and the same for each provider) that calls into Core.
+- The gRPC `Provider` enum (`MicroZen.Api/Protos/client.proto`) has AWS (0),
+  Azure (1), Google (2), Supabase (3) and Auth0 (4). Okta is not covered (#155).
+  The dashboard's `MicroZenProvider` enum still lists only AWS, Azure and Google;
+  adding Supabase and Auth0 there is MicroZen.Web #23.
+- The **API host** (`MicroZen.Api/Program.cs`) can select only **cognito** (the
+  default) or **supabase**, through `MicroZen:Provider`. Any other value stops
+  startup. The Entra, Auth0 and Google packages are for consumer services and are
+  not wired into the API host. A host that accepts several providers is #158.
+- Each provider package copies its own JWT plumbing today (#157). The packages are
+  not published to NuGet yet (#156).
 
 ### Target state (roadmap)
 
@@ -82,9 +85,9 @@ pattern; consumers import only the provider package they need:
   the business move to Supabase. It validates Supabase access tokens (`RS256` and
   `ES256` only) against the project JWKS, and takes authorization code with PKCE
   and refresh token.
-- **`MicroZen.Auth.Entra`** - Microsoft Azure Entra (done; `core/csharp/MicroZen.Auth.Entra`).
+- **`MicroZen.Auth.Entra`** - Microsoft Azure Entra (done, #71). Needs `MicroZen:Entra:Tenants` and `MicroZen:Entra:Audiences`.
 - **`MicroZen.Auth.Auth0`** - Auth0 (done, #72; Okta is a separate provider, #155).
-- **`MicroZen.Auth.Google`** - Google Auth (done: validates Google ID tokens).
+- **`MicroZen.Auth.Google`** - Google Auth (done, #73: validates Google ID tokens).
 - Further providers follow the same `MicroZen.Auth.<Provider>` pattern.
 
 Do not add new providers to `MicroZen.Core`: each new provider is its own
@@ -94,18 +97,17 @@ Do not add new providers to `MicroZen.Core`: each new provider is its own
 
 1. AWS Cognito (done - the baseline).
 2. Supabase (first-class; business priority) (done, #70).
-3. Microsoft Azure Entra (done).
+3. Microsoft Azure Entra (done, #71).
 4. Auth0 (done, #72). Okta follows in #155.
-5. Google Auth (done).
+5. Google Auth (done, #73).
 6. Others, same pattern.
 
 ## 4. Supported auth flows and gaps
 
-Grant types are modeled in three places that currently **disagree**, which is
-itself a gap to close:
+Grant types are modeled in three places, and the five-member sets now agree:
 
 - Package enum `OAuth2GrantType` (`MicroZen.Core/Definitions/OAuth2GrantType.cs`):
-  AuthorizationCode, AuthorizationCodeWithPKCE, ClientCredentials, DeviceCode,
+  AuthorizationCode, AuthorizationCodeWithPKCE, ClientCredentials, DeviceAuthorization,
   RefreshToken.
 - gRPC/data enum `GrantType` (`MicroZen.Api/Protos/client.proto`) and the
   dashboard enum `MicroZenOAuth2GrantType`: AuthorizationCode,
@@ -114,18 +116,25 @@ itself a gap to close:
   formally dropped (OAuth2 security BCP / out of scope); the numbers and names
   are `reserved` in the proto.
 
-### What actually works (AWS Cognito)
+### What actually works, per provider
 
-Only two handlers are implemented
-(`MicroZen.Auth.Cognito/CognitoAuthProvider.cs`,
-`MicroZen.Auth.Cognito/Flows/`):
-
-- **Authorization Code** and **Authorization Code with PKCE** (same handler).
-- **Client Credentials**.
-
-Any other grant type reaches a `NotImplementedException` in
-`AddOAuth2JwtAuthentication`. The API itself is wired with
+Each package validates the access token (or, for Google, the ID token) that a
+flow produces; the flow itself runs at the identity provider. A package maps
+grant types to a handler in its `AddAuthentication`, and a grant type it cannot
+map throws `NotImplementedException` at startup. The API host is wired with
 **Authorization Code with PKCE** (`MicroZen.Api/Program.cs`).
+
+| Provider | Grant types accepted                                                                     | Config                                               |
+| -------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Cognito  | Authorization Code, PKCE, Refresh Token, Client Credentials, Device Authorization        | `MicroZen:*` (see `MicroZen.Auth.Cognito/README.md`) |
+| Supabase | PKCE and Refresh Token only (`RS256`/`ES256` against the project JWKS)                   | `MicroZen:Supabase` (`Issuers`, `Audience`)          |
+| Entra    | User grants (Authorization Code, PKCE, Device, Refresh), or Client Credentials, not both | `MicroZen:Entra` (`Tenants`, `Audiences`)            |
+| Auth0    | Authorization Code, PKCE, Refresh Token, Client Credentials, Device Authorization        | `Auth0:Domain`, `Auth0:Audience`                     |
+| Google   | Authorization Code, PKCE, Device, Refresh Token (ID tokens only); no Client Credentials  | none                                                 |
+
+In Cognito and Auth0 a host that lists several grant types uses the first handler
+that matches (code grants, then client credentials, then device). Supabase accepts
+only user tokens whose `role` is `authenticated`.
 
 ### What works (Google)
 
@@ -137,27 +146,26 @@ opaque and are rejected with 401.
 - The `aud` claim must be a client registered in MicroZen with provider Google. A Google `sub` is not a Guid, so it
   gets 403 on the MicroZen API's tenant-scoped RPCs until the identity link table (#154) exists.
 
-### Documented gaps (intend to file issues and build out)
+### Documented gaps
 
-These are **modeled but not implemented**. Each should become a tracked issue:
+Device Authorization and Refresh Token are accepted by the packages above (see the
+table). Known gaps:
 
-| Grant type                         | Modeled in      | Implemented? |
-| ---------------------------------- | --------------- | ------------ |
-| Device Code / Device Authorization | package + proto | No           |
-| Refresh Token                      | package only    | No           |
-
-Additional known gaps:
-
-- **Grant-type enums are inconsistent** across the package, the proto, and the
-  dashboard (DeviceCode vs DeviceAuthorization; RefreshToken only in the package;
-  dashboard still lists the dropped Implicit/Hybrid/ResourceOwnerPassword). Reconcile them.
-- **The dashboard offers flows the backend rejects.** The grant-type picker
-  (`MicroZen.Web` `libs/clients/src/lib/models/grant-type.model.ts`) marks
-  Authorization Code, PKCE, Client Credentials, Implicit, and Resource Owner
-  Password (both now dropped from the backend) as "available in AWS Cognito", but the package only implements the
-  first three. A user can save a credential whose flow the package cannot honor.
-- **Only AWS Cognito has any flow implementation.** Supabase/Entra/Auth0/Google
-  have no flow handlers yet.
+- **The dashboard lets users pick flows only for AWS.** Its grant-type picker
+  (`MicroZen.Web` `libs/clients/src/lib/models/grant-type.model.ts`) declares the
+  same five flows, but `SUPPORTED_GRANT_TYPES` lists them as selectable only for
+  AWS. Azure (Entra), Google, Supabase and Auth0 render disabled there even
+  though their packages accept flows (MicroZen.Web #23).
+- **Auth0 and Google users get 403 on the MicroZen API's own user RPCs.** Their
+  `sub` is not a Guid, so per-organization authorization (#79) cannot map it to a
+  user until the identity link table exists (#154). The API-key RPCs are not
+  affected (#144, #146).
+- **Roles** are not built; organization membership is full access (#145).
+- **Shared JWT plumbing** is copied into each provider package (#157), and the
+  packages are **not on NuGet** yet (#156).
+- **One provider per API host** (`cognito` or `supabase`); a multi-provider host is #158.
+- **Okta** is not covered by any package or by the `Provider` enum (#155).
+- **The dashboard** does not list Supabase or Auth0 as providers (MicroZen.Web #23).
 
 ## 5. Dependency auto-patching (roadmap, not built)
 
@@ -175,7 +183,7 @@ None of this exists in either repo today. Document it as roadmap only.
 ## 6. Multi-language client packages (roadmap)
 
 The product intent is a drop-in package "in multiple languages." Today only the
-**.NET** packages exist (`MicroZen.Core`, `MicroZen.Auth.Cognito`). Planned client packages, so
+**.NET** packages exist (`MicroZen.Core` and the five `MicroZen.Auth.<Provider>` packages). Planned client packages, so
 non-.NET services get the same drop-in experience:
 
 - **Node** client package.

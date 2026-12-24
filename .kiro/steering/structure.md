@@ -20,7 +20,7 @@ Root (workspace-level config and tooling):
 There are no TypeScript projects in this repo; the Angular/Ionic dashboard was
 removed and moved to a separate private repository.
 
-Backend - `core/csharp` holds `MicroZen.Core.sln` with three projects:
+Backend - `core/csharp` holds `MicroZen.Core.sln` with these projects:
 
 - `MicroZen.Api` - the gRPC API, with subfolders:
   - `Context/` - EF Core `DbContext` and related.
@@ -45,12 +45,13 @@ Backend - `core/csharp` holds `MicroZen.Core.sln` with three projects:
 - `MicroZen.Auth.Cognito` - AWS Cognito provider package (`CognitoAuthProvider`,
   `Flows/`). One `MicroZen.Auth.<Provider>` project per provider.
 - `MicroZen.Auth.Supabase` - Supabase provider package (`SupabaseAuthProvider`,
-  `SupabaseOptions`, `Flows/`). The API picks one provider with `MicroZen:Provider`.
+  `SupabaseOptions`, `Flows/`). The API picks one provider with `MicroZen:Provider` (`cognito` or `supabase`).
 - `MicroZen.Auth.Entra` - Microsoft Entra provider package (`EntraAuthProvider`,
-  `Flows/`).
+  `EntraOptions`, `Flows/`). Reads `MicroZen:Entra:Tenants` and `MicroZen:Entra:Audiences`.
 - `MicroZen.Auth.Auth0` - Auth0 provider package (`Auth0AuthProvider`, `Auth0Options`,
   `Flows/`). Reads `Auth0:Domain` and `Auth0:Audience`.
 - `MicroZen.Auth.Google` - Google provider package (`GoogleAuthProvider`, `Flows/`); validates Google ID tokens.
+  The API does not reference the Entra, Auth0 or Google packages.
 - `MicroZen.Api.Test` - xUnit tests.
 
 ## Workspace conventions

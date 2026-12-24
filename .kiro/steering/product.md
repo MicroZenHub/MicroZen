@@ -4,7 +4,7 @@
 > [`ecosystem.md`](./ecosystem.md) (shared with `MicroZen.Web`). This file
 > covers the backend's product and architecture. Two auth concerns are kept
 > distinct there: **dashboard user auth** (Supabase, in `MicroZen.Web`) vs.
-> **catalogued client auth** (the `MicroZen.Core` + `MicroZen.Auth.<Provider>` packages, AWS Cognito today).
+> **catalogued client auth** (the `MicroZen.Core` + `MicroZen.Auth.<Provider>` packages: Cognito, Supabase, Entra, Auth0, Google).
 
 ## What MicroZen is
 
@@ -18,10 +18,10 @@ capabilities (grounded in `README.md` and the source):
 - Application and API mapping to visualize interactions between apps and APIs.
 - Health checks tracking for services (gRPC health checks on the API).
 - OAuth2 / OpenID Connect support for authentication, managing client IDs and
-  secrets across multiple OAuth2 flows. Today the `MicroZen.Auth.Cognito` package
-  (on top of `MicroZen.Core`) implements **AWS Cognito only**, with **Authorization Code (+ PKCE)** and
-  **Client Credentials** flows; other providers and flows are roadmap/gaps
-  (see [`ecosystem.md`](./ecosystem.md) sections 3-4).
+  secrets across multiple OAuth2 flows. Provider packages (on top of
+  `MicroZen.Core`) exist for Cognito, Supabase, Entra, Auth0 and Google; the API
+  host itself can run `cognito` or `supabase`. Grant types per provider and the
+  known gaps are in [`ecosystem.md`](./ecosystem.md) sections 3-4.
 - API-key based authorization alongside JWT bearer authentication. All gRPC
   service endpoints require authentication: the service classes carry
   `[Authorize]` and `Program.cs` wires in the OAuth2/JWT auth middleware
@@ -69,11 +69,11 @@ projects:
   (#79; roles in #145). Sensitive database columns marked with
   `EncryptColumnAttribute` are encrypted (`Security/Encryption`) using AES-256
   with a per-operation random IV and a SHA-256-derived key.
-- **MicroZen.Core** and **MicroZen.Auth.Cognito** - the reusable OAuth2 /
-  OpenID Connect client library, split into a provider-independent core and one
-  NuGet package per provider; the API references the Cognito package.
-- **MicroZen.Auth.Google** - the Google provider package: validates Google ID tokens for the Google OAuth
-  clients registered in MicroZen (consumer package; the API does not reference it).
+- **MicroZen.Core** and the **MicroZen.Auth.<Provider>** packages (Cognito,
+  Supabase, Entra, Auth0, Google) - the reusable OAuth2 / OpenID Connect client
+  library, split into a provider-independent core and one package per provider
+  (not yet published to NuGet, #156). The API references the Cognito and Supabase
+  packages; Entra, Auth0 and Google are for consumer services.
 - **MicroZen.Api.Test** - the xUnit test project (assembly name
   `MicroZen.Core.Api.Test`).
 

@@ -106,7 +106,7 @@ enum GrantType {
   // numbers and names are never reused (stored rows and wire compatibility).
   reserved 4, 5, 6;
   reserved "Implicit", "Hybrid", "ResourceOwnerPassword";
-  // Refresh Token Grant (implemented for AWS Cognito)
+  // Refresh Token Grant
   RefreshToken = 7;
 }
 

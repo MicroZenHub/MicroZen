@@ -24,7 +24,7 @@ using GrantType = MicroZenCore::MicroZen.Core.Definitions.OAuth2GrantType;
 namespace MicroZen.Core.Api.Test.Integration.Harness;
 
 /// <summary>
-/// The seam a provider package (Cognito today, Supabase in #70) implements so the same
+/// The seam a provider package (one per provider package) implements so the same
 /// token cases run against it. A new provider adds one implementation of this and one test class.
 /// </summary>
 public interface IAuthProviderUnderTest

@@ -59,7 +59,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-`.env` is gitignored, so your local credentials are never committed. The `.env` file documents every variable the stack needs: the `POSTGRES_*` values consumed by Compose, the `ConnectionStrings__MicroZenDb` connection string the API uses (the connection string name is `MicroZenDb`), and the `MicroZen__*` OAuth2/Cognito settings read by `AddMicroZenCognito` in `Program.cs`.
+`.env` is gitignored, so your local credentials are never committed. The `.env` file documents every variable the stack needs: the `POSTGRES_*` values consumed by Compose, the `ConnectionStrings__MicroZenDb` connection string the API uses (the connection string name is `MicroZenDb`), and the `MicroZen__*` OAuth2 settings read in `Program.cs` (`MicroZen__Provider` picks `cognito`, the default, or `supabase`).
 
 On startup the API applies the Entity Framework migrations and can seed development data (see [Seeding development data](#seeding-development-data) below for the conditions), so you only need the database running and reachable through the `MicroZenConnectionString` connection string. Make sure the API process sees the same configuration. `docker compose up -d` only substitutes `.env` into the Compose file's own variable interpolation; it does not export those variables to a later `dotnet run`. Supply them to the API process in one of the following ways: export the variables from your `.env` into the environment (for example `export $(grep -v '^#' .env | xargs)`), store them with `dotnet user-secrets`, or put them in an `appsettings.Development.json`.
 
@@ -121,8 +121,7 @@ dotnet test core/csharp/MicroZen.Core.sln
 ### JWT validation and client access control tests
 
 The tests in `core/csharp/MicroZen.Api.Test/Integration` check token validation and client access
-for every Cognito flow (Authorization Code, with PKCE, Client Credentials, Device Code, Refresh
-Token). They run offline against an in-process fake OIDC authority. They need no database, network
+for the Cognito, Supabase, Entra, Auth0 and Google provider packages (each with the grant types it supports). They run offline against an in-process fake OIDC authority. They need no database, network
 or Docker, and the one command above runs them. To run only these:
 
 ```bash
