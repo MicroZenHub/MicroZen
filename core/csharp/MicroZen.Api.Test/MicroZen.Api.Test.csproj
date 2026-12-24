@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../MicroZen.Api/MicroZen.Api.csproj" />
+    <ProjectReference Include="../MicroZen.Auth.Entra/MicroZen.Auth.Entra.csproj" />
     <!--
       MicroZen.Api transitively pulls in MicroZen.Core, and both assemblies generate the
       MicroZen.Grpc.V1 proto types from the same client.proto. Aliasing the Core reference
