@@ -25,9 +25,9 @@ capabilities (grounded in `README.md` and the source):
 - API-key based authorization alongside JWT bearer authentication. All gRPC
   service endpoints require authentication: the service classes carry
   `[Authorize]` and `Program.cs` wires in the OAuth2/JWT auth middleware
-  (`UseMicroZenCognito`) that enforces it. Per-organization tenant/ownership
-  authorization (cross-tenant isolation) is **not yet implemented** and is
-  tracked as follow-up issue #79.
+  (`UseMicroZenCognito`) that enforces it. Per-organization tenant
+  isolation is enforced (#79): members get full access to their organizations'
+  data; roles are tracked in #145.
 - AES-256 encryption of sensitive data stored in the database. Only columns
   marked with `EncryptColumnAttribute` are encrypted. Each encrypt operation
   uses a fresh random IV (prepended to the ciphertext), and the AES-256 key is
@@ -65,8 +65,8 @@ projects:
   Swagger UI, and secures endpoints with API keys (`Security/APIKeys`) and
   OAuth2 / JWT bearer auth. All gRPC services are `[Authorize]`-protected and
   the auth middleware is wired in `Program.cs`, so every service endpoint
-  requires authentication; per-organization tenant isolation is still pending
-  (follow-up issue #79). Sensitive database columns marked with
+  requires authentication; per-organization tenant isolation is enforced
+  (#79; roles in #145). Sensitive database columns marked with
   `EncryptColumnAttribute` are encrypted (`Security/Encryption`) using AES-256
   with a per-operation random IV and a SHA-256-derived key.
 - **MicroZen.Core** and **MicroZen.Auth.Cognito** - the reusable OAuth2 /

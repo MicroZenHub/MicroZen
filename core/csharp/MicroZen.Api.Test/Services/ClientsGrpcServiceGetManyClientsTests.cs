@@ -45,12 +45,13 @@ public class ClientsGrpcServiceGetManyClientsTests : IDisposable
 			new Client { Name = "Acme Admin", Type = ClientType.Api, OrganizationId = 1, Description = "Acme admin console" },
 			new Client { Name = "Beta Service", Type = ClientType.Api, OrganizationId = 1, Description = "Beta backend service" });
 		await ctx.SaveChangesAsync();
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1);
 	}
 
 	private async Task<ManyClientsResponse> GetManyAsync(ManyClientsRequest request)
 	{
 		await using var ctx = new MicroZenContext(_options);
-		var service = new ClientsService(ctx);
+		var service = TenantTestKit.ClientsService(ctx);
 		return await service.GetManyClients(request, TestServerCallContext.Create());
 	}
 

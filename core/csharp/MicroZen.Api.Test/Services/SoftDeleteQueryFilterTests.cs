@@ -53,9 +53,12 @@ public class SoftDeleteQueryFilterTests : IDisposable
 			activeId = active.Id;
 			deletedId = deleted.Id;
 		}
+		// #79: the caller belongs to both, so only the soft-delete filter hides the deleted one.
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, activeId);
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, deletedId);
 
 		await using var db = new MicroZenContext(_options);
-		var service = new OrganizationsService(db);
+		var service = TenantTestKit.OrganizationsService(db);
 
 		// WHEN reading the soft-deleted org by id, THEN it is NotFound.
 		var ex = await ThrowsAsync<RpcException>(() =>
@@ -87,9 +90,10 @@ public class SoftDeleteQueryFilterTests : IDisposable
 			activeId = active.Id;
 			deletedId = deleted.Id;
 		}
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1);
 
 		await using var db = new MicroZenContext(_options);
-		var service = new ClientsService(db);
+		var service = TenantTestKit.ClientsService(db);
 
 		// WHEN reading the soft-deleted client by id, THEN it is NotFound.
 		var ex = await ThrowsAsync<RpcException>(() =>
@@ -120,11 +124,12 @@ public class SoftDeleteQueryFilterTests : IDisposable
 			await seed.SaveChangesAsync();
 			orgId = active.Id;
 		}
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, orgId);
 
 		// WHEN the org is disabled (soft-deleted) through one context.
 		await using (var disableDb = new MicroZenContext(_options))
 		{
-			var disableService = new OrganizationsService(disableDb);
+			var disableService = TenantTestKit.OrganizationsService(disableDb);
 			await disableService.DisableOrganization(
 				new DisableOrganizationRequest { Id = orgId }, TestServerCallContext.Create());
 		}
@@ -133,7 +138,7 @@ public class SoftDeleteQueryFilterTests : IDisposable
 		// context) no longer surfaces the org. A fresh context also means the query
 		// filter is not short-circuited by a change-tracker hit from the disable.
 		await using var readDb = new MicroZenContext(_options);
-		var readService = new OrganizationsService(readDb);
+		var readService = TenantTestKit.OrganizationsService(readDb);
 
 		var ex = await ThrowsAsync<RpcException>(() =>
 			readService.GetOrganization(new GetOrganizationRequest { Id = orgId }, TestServerCallContext.Create()));
@@ -156,11 +161,12 @@ public class SoftDeleteQueryFilterTests : IDisposable
 			await seed.SaveChangesAsync();
 			clientId = active.Id;
 		}
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1);
 
 		// WHEN the client is deleted (soft-deleted) through one context.
 		await using (var deleteDb = new MicroZenContext(_options))
 		{
-			var deleteService = new ClientsService(deleteDb);
+			var deleteService = TenantTestKit.ClientsService(deleteDb);
 			await deleteService.DeleteClient(
 				new DeleteClientRequest { Id = clientId }, TestServerCallContext.Create());
 		}
@@ -168,7 +174,7 @@ public class SoftDeleteQueryFilterTests : IDisposable
 		// THEN a subsequent read (fresh context, as each gRPC call gets its own scoped
 		// context) is NotFound.
 		await using var readDb = new MicroZenContext(_options);
-		var readService = new ClientsService(readDb);
+		var readService = TenantTestKit.ClientsService(readDb);
 
 		var ex = await ThrowsAsync<RpcException>(() =>
 			readService.GetClient(new ClientRequest { Id = clientId }, TestServerCallContext.Create()));
@@ -187,9 +193,10 @@ public class SoftDeleteQueryFilterTests : IDisposable
 			await seed.SaveChangesAsync();
 			orgId = deleted.Id;
 		}
+		await TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, orgId);
 
 		await using var db = new MicroZenContext(_options);
-		var service = new OrganizationsService(db);
+		var service = TenantTestKit.OrganizationsService(db);
 
 		// WHEN enabling the org, THEN it succeeds (the IgnoreQueryFilters opt-out loads it)
 		// and returns the org instead of throwing NotFound.
@@ -203,7 +210,7 @@ public class SoftDeleteQueryFilterTests : IDisposable
 		Null(reloaded.DeletedOn);
 
 		// AND a normal read now surfaces it again.
-		var afterService = new OrganizationsService(verify);
+		var afterService = TenantTestKit.OrganizationsService(verify);
 		var afterResult = await afterService.GetOrganization(
 			new GetOrganizationRequest { Id = orgId }, TestServerCallContext.Create());
 		Equal(orgId, afterResult.Id);

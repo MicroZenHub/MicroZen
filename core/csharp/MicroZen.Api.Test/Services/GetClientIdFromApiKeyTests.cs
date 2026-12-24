@@ -19,6 +19,10 @@ public class GetClientIdFromApiKeyTests : IDisposable
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase(databaseName: $"GetClientIdFromApiKeyTests_{Guid.NewGuid():N}")
 			.Options;
+
+		// #79: the default caller is a member of organization 1, which owns the clients these tests seed.
+		TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1).GetAwaiter().GetResult();
+		TenantTestKit.SeedClientsAsync(_options, 1, 42).GetAwaiter().GetResult();
 	}
 
 	[Fact]
@@ -29,7 +33,7 @@ public class GetClientIdFromApiKeyTests : IDisposable
 		await using var context = new MicroZenContext(_options);
 		context.ClientAPIKeys.Add(new ClientAPIKey() { ClientId = 42, ApiKey = apiKey, ExpiresOn = new DateTime(1979, 1, 1) });
 		await context.SaveChangesAsync();
-		var service = new ClientsGrpcService(context);
+		var service = TenantTestKit.ClientsService(context);
 
 		// WHEN the client id is resolved from the key
 		var exception = await ThrowsAsync<RpcException>(() =>
@@ -47,7 +51,7 @@ public class GetClientIdFromApiKeyTests : IDisposable
 		await using var context = new MicroZenContext(_options);
 		context.ClientAPIKeys.Add(new ClientAPIKey() { ClientId = 42, ApiKey = apiKey, DeletedBy = Guid.NewGuid(), DeletedOn = new DateTime(1970, 1, 1) });
 		await context.SaveChangesAsync();
-		var service = new ClientsGrpcService(context);
+		var service = TenantTestKit.ClientsService(context);
 
 		// WHEN the client id is resolved from the key
 		var exception = await ThrowsAsync<RpcException>(() =>
@@ -65,7 +69,7 @@ public class GetClientIdFromApiKeyTests : IDisposable
 		await using var context = new MicroZenContext(_options);
 		context.ClientAPIKeys.Add(new ClientAPIKey() { ClientId = 42, ApiKey = apiKey });
 		await context.SaveChangesAsync();
-		var service = new ClientsGrpcService(context);
+		var service = TenantTestKit.ClientsService(context);
 
 		// WHEN the client id is resolved from the key
 		var result = await service.GetClientIdFromApiKey(new StringValue() { Value = apiKey }, TestServerCallContext.Create(42));
@@ -82,7 +86,7 @@ public class GetClientIdFromApiKeyTests : IDisposable
 		await using var context = new MicroZenContext(_options);
 		context.ClientAPIKeys.Add(new ClientAPIKey() { ClientId = 7, ApiKey = otherKey });
 		await context.SaveChangesAsync();
-		var service = new ClientsGrpcService(context);
+		var service = TenantTestKit.ClientsService(context);
 
 		// WHEN the caller asks which client that key is for
 		var exception = await ThrowsAsync<RpcException>(() =>
@@ -100,7 +104,7 @@ public class GetClientIdFromApiKeyTests : IDisposable
 		await using var context = new MicroZenContext(_options);
 		context.ClientAPIKeys.Add(new ClientAPIKey() { ClientId = 42, ApiKey = apiKey });
 		await context.SaveChangesAsync();
-		var service = new ClientsGrpcService(context);
+		var service = TenantTestKit.ClientsService(context);
 
 		// WHEN the id is requested
 		var exception = await ThrowsAsync<RpcException>(() =>

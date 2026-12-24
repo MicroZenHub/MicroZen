@@ -77,6 +77,8 @@ The `launchSettings.json` `http`/`https` profiles already set `ASPNETCORE_ENVIRO
 - Add `"SeedDevData": true` to an `appsettings.Development.json`
 - Add `SeedDevData=true` to your `.env` (see `.env.example`) and export it to the API process
 
+Seeded data is only visible to its members, so also set `SeedDevData__UserId` to your token's `sub` (a Guid); it becomes the seeded organization's member. Without it the API logs a warning and the seeded data is invisible.
+
 Because of the empty-table guard, **re-seeding requires an empty database**. Reset the Compose PostgreSQL by dropping its named volume and starting fresh, then run the API with seeding enabled:
 
 ```bash

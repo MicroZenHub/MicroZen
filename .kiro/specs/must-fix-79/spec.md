@@ -1,3 +1,5 @@
+> **Superseded** by `.kiro/specs/org-authorization/spec.md` (#79). Kept for history.
+
 # Spec: #79 — Per-organization tenant/ownership authorization for Clients, Organizations, OrganizationUsers
 
 Issue: MicroZenHub/MicroZen [#79](https://github.com/MicroZenHub/MicroZen/issues/79)

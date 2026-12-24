@@ -2,6 +2,8 @@ using Grpc.Core;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using MicroZen.Api.Context;
+using MicroZen.Api.Security.Identity;
+using MicroZen.Api.Security.Tenancy;
 using MicroZen.Grpc.V1;
 
 namespace MicroZen.Core.Api.Services;
@@ -10,13 +12,19 @@ namespace MicroZen.Core.Api.Services;
 /// The Organization Users gRPC/REST service.
 /// </summary>
 /// <param name="db"><see cref="MicroZenContext"/></param>
+/// <param name="caller">Resolves the calling user from the token.</param>
+/// <param name="tenants">The tenant boundary.</param>
 [Authorize]
-public class OrganizationUsersService(MicroZenContext db) : OrganizationUsersGrpcService.OrganizationUsersGrpcServiceBase
+public class OrganizationUsersService(MicroZenContext db, ICallerIdentityResolver caller, ITenantAccessService tenants) : OrganizationUsersGrpcService.OrganizationUsersGrpcServiceBase
 {
 	/// <inheritdoc />
-	// TODO - Add [Policy(typeof(OrganizationUsers), Permission.Read)] attribute to block access if user is not in the organization for this client
+	/// <exception cref="RpcException"><see cref="StatusCode.PermissionDenied"/> - the caller is not a member. <see cref="StatusCode.NotFound"/> - no such organization.</exception>
+	// Tenant check: ITenantAccessService.IsMemberAsync
 	public override async Task<GetOrganizationUsersResponse> GetOrganizationUsers(GetOrganizationUsersRequest request, ServerCallContext context)
 	{
+		if (!await tenants.IsMemberAsync(caller.RequireUserId(context), request.OrganizationId))
+			throw TenantDenial.For(await tenants.OrganizationExistsAsync(request.OrganizationId), "Organization not found");
+
 		var response = new GetOrganizationUsersResponse();
 		var users = await db.OrganizationUsers
 			.Include(ou => ou.Organizations)

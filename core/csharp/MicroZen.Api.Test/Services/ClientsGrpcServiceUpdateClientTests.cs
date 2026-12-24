@@ -40,6 +40,9 @@ public class ClientsGrpcServiceUpdateClientTests : IDisposable
 		_options = new DbContextOptionsBuilder<MicroZenContext>()
 			.UseInMemoryDatabase(databaseName: $"ClientsGrpcServiceUpdateClientTests_{Guid.NewGuid():N}")
 			.Options;
+
+		// #79: the default caller is a member of organization 1, which owns the clients these tests seed.
+		TenantTestKit.SeedMemberAsync(_options, TenantTestKit.DefaultUser, 1).GetAwaiter().GetResult();
 	}
 
 	/// <summary>
@@ -54,6 +57,7 @@ public class ClientsGrpcServiceUpdateClientTests : IDisposable
 			Name = "Reconcile Client",
 			Type = ClientType.Api,
 			Description = "Seeded for update reconciliation",
+			OrganizationId = 1,
 			OAuth2Credentials = new List<OAuth2ClientCredentials>
 			{
 				new()
@@ -95,13 +99,14 @@ public class ClientsGrpcServiceUpdateClientTests : IDisposable
 			Name = "Reconcile Client",
 			Type = ClientType.Api,
 			Description = "Seeded for update reconciliation",
+			OrganizationId = 1,
 		};
 		request.OauthCredentials.Add(Credential(ExistingOAuth2ClientId, "updated-secret", "read write"));
 		request.OauthCredentials.Add(Credential(BrandNewOAuth2ClientId, "new-secret", "admin"));
 
 		await using (var actContext = new MicroZenContext(_options))
 		{
-			var service = new ClientsGrpcService(actContext);
+			var service = TenantTestKit.ClientsService(actContext);
 			await service.UpdateClient(request, TestServerCallContext.Create());
 		}
 
@@ -142,7 +147,7 @@ public class ClientsGrpcServiceUpdateClientTests : IDisposable
 
 		await using (var actContext = new MicroZenContext(_options))
 		{
-			var service = new ClientsGrpcService(actContext);
+			var service = TenantTestKit.ClientsService(actContext);
 			await service.UpdateClient(request, TestServerCallContext.Create());
 		}
 
@@ -174,7 +179,7 @@ public class ClientsGrpcServiceUpdateClientTests : IDisposable
 		request.OauthCredentials.Add(Credential(BrandNewOAuth2ClientId, "new-secret", "admin"));
 
 		await using var actContext = new MicroZenContext(_options);
-		var service = new ClientsGrpcService(actContext);
+		var service = TenantTestKit.ClientsService(actContext);
 		var response = await service.UpdateClient(request, TestServerCallContext.Create());
 
 		// THEN the returned message reflects both credentials (one updated, one added).
