@@ -269,6 +269,10 @@ namespace MicroZen.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedOn\" IS NULL");
+
                     b.ToTable("OrganizationUsers", (string)null);
                 });
 

@@ -153,6 +153,39 @@ public class IdentityAndBootstrapTests : TenantFixture
 		Equal(created.Id, client.OrganizationId);
 	}
 
+	[Fact]
+	public async Task UpsertOrganization_Id0_BySoftDeletedMember_CreatesFreshLiveRow_WithoutOldMemberships()
+	{
+		// GIVEN UserA's membership row is soft-deleted
+		await using (var seed = Fresh())
+		{
+			(await seed.OrganizationUsers.SingleAsync(u => u.UserId == UserA)).DeletedOn = DateTime.UtcNow;
+			await seed.SaveChangesAsync();
+		}
+
+		// WHEN UserA creates an organization
+		var created = await Orgs(UserA).UpsertOrganization(Org("Comeback"), Call);
+
+		// THEN one new live row exists, holding only the new org; the old row stays deleted
+		await using var db = Fresh();
+		var live = await db.OrganizationUsers.Include(u => u.Organizations).SingleAsync(u => u.UserId == UserA);
+		Equal(created.Id, Single(live.Organizations).Id);
+		Equal(2, await db.OrganizationUsers.IgnoreQueryFilters().CountAsync(u => u.UserId == UserA));
+		Equal(StatusCode.PermissionDenied, await CodeOf(() => Clients(UserA).GetClient(new ClientRequest { Id = ClientA }, Call)));
+	}
+
+	[Fact]
+	public void OrganizationUser_UserId_HasUniqueIndexOverLiveRows()
+	{
+		// the guard against duplicate rows from concurrent first-time creates (the InMemory provider
+		// does not enforce it, so the configuration itself is pinned here and by the migration)
+		using var db = Fresh();
+		var entity = db.Model.FindEntityType(typeof(MicroZen.Api.Entities.OrganizationUser))!;
+		var index = Single(entity.GetIndexes(), i => i.Properties.Single().Name == "UserId");
+		True(index.IsUnique);
+		Equal("\"DeletedOn\" IS NULL", index.GetFilter());
+	}
+
 	// ---- UserId is a plain uuid (issue blocker 3) -----------------------------------
 
 	[Fact]

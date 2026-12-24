@@ -87,23 +87,37 @@ public class TenantAccessService(MicroZenContext db) : ITenantAccessService
 			ModifiedBy = userId
 		};
 
-		var user = await db.OrganizationUsers
-			.Include(u => u.Organizations)
-			.FirstOrDefaultAsync(u => u.UserId == userId);
-		if (user is null)
+		// The unique index on live OrganizationUsers.UserId makes the loser of two concurrent first-time
+		// creates fail on insert. Retry once: the second pass finds the row the winner inserted.
+		for (var attempt = 0; ; attempt++)
 		{
-			user = new OrganizationUser
+			// Through the soft-delete filter on purpose: a soft-deleted user gets a new live row
+			// (the filtered index allows it) and does not regain the old memberships.
+			var user = await db.OrganizationUsers
+				.Include(u => u.Organizations)
+				.FirstOrDefaultAsync(u => u.UserId == userId);
+			if (user is null)
 			{
-				UserId = userId,
-				Email = email ?? string.Empty,
-				Organizations = [],
-				CreatedBy = userId,
-				ModifiedBy = userId
-			};
-			db.OrganizationUsers.Add(user);
+				user = new OrganizationUser
+				{
+					UserId = userId,
+					Email = email ?? string.Empty,
+					Organizations = [],
+					CreatedBy = userId,
+					ModifiedBy = userId
+				};
+				db.OrganizationUsers.Add(user);
+			}
+			user.Organizations.Add(organization);
+			try
+			{
+				await db.SaveChangesAsync();
+				return organization;
+			}
+			catch (DbUpdateException) when (attempt == 0)
+			{
+				db.ChangeTracker.Clear();
+			}
 		}
-		user.Organizations.Add(organization);
-		await db.SaveChangesAsync();
-		return organization;
 	}
 }
