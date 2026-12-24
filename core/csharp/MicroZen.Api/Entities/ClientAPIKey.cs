@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MicroZen.Api.Entities.Shared;
 using MicroZen.Grpc.Entities;
-using static MicroZen.Api.Security.APIKeys.APIKeyGenerator;
 
 namespace MicroZen.Api.Entities;
 
@@ -23,7 +22,7 @@ public class ClientAPIKey : BaseEntity<ClientApiKeyMessage>
 	/// The API Key
 	/// </summary>
 	[MaxLength(128)]
-	public string ApiKey { get; set; } = GenerateAPIKey();
+	public required string ApiKey { get; set; }
 
 	/// <summary>
 	/// The date the API Key will expire
