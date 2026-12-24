@@ -84,7 +84,7 @@ public class GetAllowedOAuthClientCredentialsTests : IDisposable
 		await using var readContext = new MicroZenContext(_options);
 		var service = new ClientsGrpcService(readContext);
 		var response = await service.GetAllowedOAuthClientCredentials(
-			new ClientRequest { Id = clientAId }, TestServerCallContext.Create());
+			new ClientRequest { Id = clientAId }, TestServerCallContext.Create(clientAId));
 
 		// THEN only Client A's credentials come back, never Client B's.
 		Equal(2, response.Credentials.Count);
@@ -111,7 +111,7 @@ public class GetAllowedOAuthClientCredentialsTests : IDisposable
 		await using var readContext = new MicroZenContext(_options);
 		var service = new ClientsGrpcService(readContext);
 		var response = await service.GetAllowedOAuthClientCredentials(
-			new ClientRequest { Id = clientId }, TestServerCallContext.Create());
+			new ClientRequest { Id = clientId }, TestServerCallContext.Create(clientId));
 
 		// THEN an empty (non-error) result is returned.
 		Empty(response.Credentials);
@@ -127,10 +127,61 @@ public class GetAllowedOAuthClientCredentialsTests : IDisposable
 		// WHEN asking for a client that does not exist.
 		var exception = await ThrowsAsync<RpcException>(() =>
 			service.GetAllowedOAuthClientCredentials(
-				new ClientRequest { Id = 999 }, TestServerCallContext.Create()));
+				new ClientRequest { Id = 999 }, TestServerCallContext.Create(999)));
 
 		// THEN a NotFound RpcException is thrown.
 		Equal(StatusCode.NotFound, exception.StatusCode);
+	}
+
+	[Fact]
+	public async Task GetAllowedOAuthClientCredentials_KeyOfOtherClient_ThrowsPermissionDenied()
+	{
+		// GIVEN two clients, B has an allowed credential, and a caller whose API key belongs to A.
+		int clientAId, clientBId;
+		await using (var writeContext = new MicroZenContext(_options))
+		{
+			var clientA = NewClient("Client A");
+			var clientB = NewClient("Client B");
+			clientB.AllowedClientOAuth2Credentials.Add(NewCredential("b-cred-1"));
+			writeContext.Clients.AddRange(clientA, clientB);
+			await writeContext.SaveChangesAsync();
+			clientAId = clientA.Id;
+			clientBId = clientB.Id;
+		}
+
+		// WHEN the A-key caller asks for B's allowed credentials.
+		await using var readContext = new MicroZenContext(_options);
+		var service = new ClientsGrpcService(readContext);
+		var exception = await ThrowsAsync<RpcException>(() =>
+			service.GetAllowedOAuthClientCredentials(
+				new ClientRequest { Id = clientBId }, TestServerCallContext.Create(clientAId)));
+
+		// THEN access is denied and nothing is returned.
+		Equal(StatusCode.PermissionDenied, exception.StatusCode);
+	}
+
+	[Fact]
+	public async Task GetAllowedOAuthClientCredentials_CallerWithoutApiKey_ThrowsPermissionDenied()
+	{
+		// GIVEN an existing client and a call with no API-key principal.
+		int clientId;
+		await using (var writeContext = new MicroZenContext(_options))
+		{
+			var client = NewClient("Client A");
+			writeContext.Clients.Add(client);
+			await writeContext.SaveChangesAsync();
+			clientId = client.Id;
+		}
+
+		// WHEN its credentials are requested.
+		await using var readContext = new MicroZenContext(_options);
+		var service = new ClientsGrpcService(readContext);
+		var exception = await ThrowsAsync<RpcException>(() =>
+			service.GetAllowedOAuthClientCredentials(
+				new ClientRequest { Id = clientId }, TestServerCallContext.Create()));
+
+		// THEN access is denied.
+		Equal(StatusCode.PermissionDenied, exception.StatusCode);
 	}
 
 	public void Dispose()

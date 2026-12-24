@@ -1,18 +1,32 @@
 using System.Threading;
 using Grpc.Core;
+using Microsoft.AspNetCore.Http;
+using MicroZen.Api.Security.APIKeys;
 
 namespace MicroZen.Core.Api.Test.Services;
 
 /// <summary>
 /// Minimal <see cref="ServerCallContext"/> for exercising gRPC service methods
-/// directly in unit tests. The service methods under test do not read anything
-/// off the context, so every member is a no-op / default.
+/// directly in unit tests. Members are no-ops / defaults, except <see cref="UserState"/>:
+/// like a real gRPC-on-ASP.NET call it carries the <see cref="HttpContext"/>, whose user is
+/// the API-key principal when a client id is given to <see cref="Create"/>.
 /// </summary>
 internal sealed class TestServerCallContext : ServerCallContext
 {
-	private TestServerCallContext() { }
+	private readonly Dictionary<object, object> _userState = [];
 
-	public static TestServerCallContext Create() => new();
+	private TestServerCallContext(int? apiKeyClientId)
+	{
+		var http = new DefaultHttpContext();
+		if (apiKeyClientId is { } clientId)
+			http.User = APIKeyIdentity.CreatePrincipal(clientId);
+		_userState["__HttpContext"] = http;
+	}
+
+	/// <param name="apiKeyClientId">When set, the caller is authenticated by an API key of this client.</param>
+	public static TestServerCallContext Create(int? apiKeyClientId = null) => new(apiKeyClientId);
+
+	protected override IDictionary<object, object> UserStateCore => _userState;
 
 	protected override string MethodCore => string.Empty;
 	protected override string HostCore => string.Empty;

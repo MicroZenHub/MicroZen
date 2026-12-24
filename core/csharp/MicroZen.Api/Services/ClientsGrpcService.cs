@@ -4,6 +4,7 @@ using LinqKit;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using MicroZen.Api.Context;
+using MicroZen.Api.Definitions;
 using MicroZen.Api.Entities;
 using MicroZen.Api.Entities.AuthCredentials;
 using MicroZen.Api.Security.APIKeys;
@@ -15,7 +16,11 @@ namespace MicroZen.Api.Services;
 /// The Clients gRPC/REST service.
 /// </summary>
 /// <param name="db"><see cref="MicroZenContext"/></param>
-[Authorize]
+/// <remarks>
+/// There is deliberately no class-level <c>[Authorize]</c>: ASP.NET combines class and method
+/// authorize attributes (all must pass), so the two API-key RPCs could not be reached with a key
+/// alone. Every other RPC carries its own <c>[Authorize]</c>; a test guards that none is missed.
+/// </remarks>
 public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGrpcService.ClientsGrpcServiceBase
 {
 	/// <summary>
@@ -24,6 +29,7 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 	private const int DefaultPageSize = 10;
 
 	/// <inheritdoc />
+	[Authorize]
 	public override async Task<ManyClientsResponse> GetManyClients(ManyClientsRequest request, ServerCallContext context)
 	{
 		var predicate = PredicateBuilder.New<Client>(true);
@@ -70,6 +76,7 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 	/// <inheritdoc />
 	/// <exception cref="RpcException">Status.NotFound - Client not found.</exception>
 	// TODO - Add [Policy(typeof(Client), Permission.Read)] attribute to block access if user is not in the organization for this client
+	[Authorize]
 	public override async Task<ClientMessage> GetClient(ClientRequest request, ServerCallContext context) =>
 		(await db.Clients
 			.Include(c => c.OAuth2Credentials)
@@ -79,10 +86,17 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 		throw new RpcException(new Status(StatusCode.NotFound, "Client not found."));
 
 	/// <inheritdoc />
+	/// <remarks>
+	/// Called by MicroZen.Core polling with only an <c>X-API-Key</c>. A key may read only its own client.
+	/// </remarks>
+	/// <exception cref="RpcException">StatusCode.PermissionDenied - The key belongs to a different client.</exception>
 	/// <exception cref="RpcException">StatusCode.NotFound - Client not found or has no allowed clients.</exception>
-	// TODO - Add [Policy(typeof(Client), Permission.Read)] attribute to block access if user is not in the organization for this client
+	[Authorize(Policy = Constants.APIKeyAuthPolicy)]
 	public override async Task<MultipleClientCredentials> GetAllowedOAuthClientCredentials(ClientRequest request, ServerCallContext context)
 	{
+		if (APIKeyIdentity.GetClientId(context) != request.Id)
+			throw new RpcException(new Status(StatusCode.PermissionDenied, "API key is not valid for this client."));
+
 		var client = await db.Clients
 			.Include(c => c.AllowedClientOAuth2Credentials)
 			.FirstOrDefaultAsync(c => c.Id == request.Id);
@@ -96,19 +110,31 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 		return response;
 	}
 
-	// TODO - Add [Policy(typeof(Client), Permission.Read)] attribute to block access if user is not in the organization for this client
 	/// <inheritdoc />
+	/// <remarks>
+	/// Called by MicroZen.Core polling with only an <c>X-API-Key</c>. A key may resolve only its own id,
+	/// so it cannot be used to probe whether other keys exist.
+	/// </remarks>
+	/// <exception cref="RpcException">StatusCode.PermissionDenied - The request names a different key than the caller's own.</exception>
+	[Authorize(Policy = Constants.APIKeyAuthPolicy)]
 	public override async Task<Int32Value> GetClientIdFromApiKey(StringValue request, ServerCallContext context)
 	{
+		var callerClientId = APIKeyIdentity.GetClientId(context);
+		if (callerClientId is null)
+			throw new RpcException(new Status(StatusCode.PermissionDenied, "API key authentication is required."));
 		var clientId = (await db.ClientAPIKeys
 			.WhereValid()
 			.Select(clientApiKey => new { clientApiKey.ClientId, clientApiKey.ApiKey })
 			.FirstOrDefaultAsync(x => x.ApiKey == request.Value))?.ClientId;
-		return new Int32Value() { Value = clientId ?? 0 };
+		// The presented key must belong to the caller's own client; anything else is denied, not 0.
+		if (clientId != callerClientId)
+			throw new RpcException(new Status(StatusCode.PermissionDenied, "API key is not valid for this client."));
+		return new Int32Value() { Value = clientId.Value };
 	}
 
 	/// <inheritdoc />
 	// TODO - Add [Policy(typeof(Client), Permission.Create)] attribute to block access if user is not in the organization for this client
+	[Authorize]
 	public override async Task<ClientMessage> CreateClient(ClientMessage request, ServerCallContext context)
 	{
 		var client = new Client()
@@ -136,6 +162,7 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 	/// <inheritdoc />
 	/// <exception cref="RpcException"><see cref="StatusCode.NotFound"/> - Client not found.</exception>
 	// TODO - Add [Policy(typeof(Client), Permission.Update)] attribute to block access if user is not in the organization for this client
+	[Authorize]
 	public override async Task<ClientMessage> UpdateClient(ClientMessage request, ServerCallContext context)
 	{
 		var client = await db.Clients.Include(c => c.OAuth2Credentials).FirstOrDefaultAsync(c => c.Id == request.Id);
@@ -160,6 +187,7 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 
 	/// <inheritdoc />
 	// TODO - Add [Policy(typeof(Client), Permission.Manage)] attribute to block access if user is not in the organization for this client
+	[Authorize]
 	public override async Task<AuthorizedClientsResponse> AuthorizeClients(AuthorizeClientsRequest request, ServerCallContext context)
 	{
 		var client = await db.Clients
@@ -199,6 +227,7 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 
 	/// <inheritdoc />
 	// TODO - Add [Policy(typeof(Client), Permission.Manage)] attribute to block access if user is not in the organization for this client
+	[Authorize]
 	public override async Task<EmptyResponse> DisallowClients(DisallowClientsRequest request, ServerCallContext context)
 	{
 		var client = await db.Clients
@@ -222,6 +251,7 @@ public class ClientsGrpcService(MicroZenContext db) : MicroZen.Grpc.V1.ClientsGr
 	/// <inheritdoc />
 	/// <exception cref="RpcException"><see cref="StatusCode.NotFound"/> - Client not found.</exception>
 	// TODO - Add [Policy(typeof(Client), Permission.Delete)] attribute to block access if user is not in the organization for this client
+	[Authorize]
 	public override async Task<DeleteClientResponse> DeleteClient(DeleteClientRequest request, ServerCallContext context)
 	{
 		var client = await db.Clients.FindAsync(request.Id);
