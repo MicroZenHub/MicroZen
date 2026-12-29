@@ -42,6 +42,11 @@ public class MicroZenContext : DbContext
 	/// </summary>
 	public DbSet<OrganizationUser> OrganizationUsers => Set<OrganizationUser>();
 
+	/// <summary>
+	/// The OrganizationUserIdentities DbSet (external identity links, #154).
+	/// </summary>
+	public DbSet<OrganizationUserIdentity> OrganizationUserIdentities => Set<OrganizationUserIdentity>();
+
 	/// <inheritdoc />
 	protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
 	{
@@ -72,6 +77,9 @@ public class MicroZenContext : DbContext
 		modelBuilder.Entity<Organization>().HasQueryFilter(e => e.DeletedOn == null);
 		modelBuilder.Entity<ClientAPIKey>().HasQueryFilter(e => e.DeletedOn == null);
 		modelBuilder.Entity<OrganizationUser>().HasQueryFilter(e => e.DeletedOn == null);
+		// A link also disappears with its owner, which keeps a link of a soft-deleted user from resolving
+		// and stops EF warning that a required navigation has a filtered principal.
+		modelBuilder.Entity<OrganizationUserIdentity>().HasQueryFilter(e => e.DeletedOn == null && e.OrganizationUser.DeletedOn == null);
 	}
 
 	private static IConfigurationRoot Config() =>
