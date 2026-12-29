@@ -16,6 +16,11 @@ public static class CallerIdentityExtensions
 	/// <exception cref="RpcException">PermissionDenied - Caller identity is not recognized.</exception>
 	/// <param name="ct">Cancellation token.</param>
 	public static async Task<Guid> RequireUserIdAsync(this ICallerIdentityResolver resolver, ServerCallContext call, CancellationToken ct = default) =>
-		(await resolver.ResolveAsync(call, ct)).UserId ??
-		throw new RpcException(new Status(StatusCode.PermissionDenied, "Caller identity is not recognized."));
+		(await resolver.ResolveAsync(call, ct)).UserId ?? throw NotRecognized();
+
+	/// <summary>
+	/// The error for a caller that cannot be mapped. The text is the same for every cause, so it is not an oracle.
+	/// </summary>
+	public static RpcException NotRecognized() =>
+		new(new Status(StatusCode.PermissionDenied, "Caller identity is not recognized."));
 }

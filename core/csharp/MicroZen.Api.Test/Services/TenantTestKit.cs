@@ -1,5 +1,6 @@
 using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using MicroZen.Api.Context;
 using MicroZen.Api.Entities;
 using MicroZen.Api.Security.Identity;
@@ -62,7 +63,7 @@ internal static class TenantTestKit
 		new(db, new FakeCallerIdentityResolver(caller ?? DefaultUser), new TenantAccessService(db));
 
 	public static MicroZen.Api.Services.OrganizationsService OrganizationsService(MicroZenContext db, Guid? caller = null, string? email = null) =>
-		new(db, new FakeCallerIdentityResolver(caller ?? DefaultUser, email), new TenantAccessService(db));
+		new(db, new FakeCallerIdentityResolver(caller ?? DefaultUser, email), new TenantAccessService(db), new IdentityLinkService(db, NullLogger<IdentityLinkService>.Instance));
 
 	public static MicroZen.Api.Services.ClientApiKeysService ApiKeysService(MicroZenContext db, Guid? caller = null) =>
 		new(db, new FakeCallerIdentityResolver(caller ?? DefaultUser), new TenantAccessService(db));

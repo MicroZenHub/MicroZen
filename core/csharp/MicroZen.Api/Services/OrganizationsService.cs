@@ -17,8 +17,9 @@ namespace MicroZen.Api.Services;
 /// <param name="db"><see cref="MicroZenContext"/></param>
 /// <param name="caller">Resolves the calling user from the token.</param>
 /// <param name="tenants">The tenant boundary: every organization read goes through it.</param>
+/// <param name="links">Provisions the user of an unlinked Auth0 or Google caller at organization creation (#154).</param>
 [Authorize]
-public class OrganizationsService(MicroZenContext db, ICallerIdentityResolver caller, ITenantAccessService tenants) : OrganizationsGrpcService.OrganizationsGrpcServiceBase
+public class OrganizationsService(MicroZenContext db, ICallerIdentityResolver caller, ITenantAccessService tenants, IIdentityLinkService links) : OrganizationsGrpcService.OrganizationsGrpcServiceBase
 {
 	/// <inheritdoc />
 	// Tenant check: ITenantAccessService.OrganizationsFor
@@ -62,9 +63,18 @@ public class OrganizationsService(MicroZenContext db, ICallerIdentityResolver ca
 	// Tenant check: ITenantAccessService.OrganizationsFor / CreateOrganizationAsync
 	public override async Task<OrganizationMessage> UpsertOrganization(OrganizationMessage request, ServerCallContext context)
 	{
-		var userId = await caller.RequireUserIdAsync(context);
 		if (request.Id == 0)
-			return (await tenants.CreateOrganizationAsync(userId, caller.GetEmail(context), request)).ToMessage();
+		{
+			// The only RPC that may create a user (#154 3.2). An unmappable caller still gets PermissionDenied.
+			var who = await caller.ResolveAsync(context);
+			var creator = who.UserId ??
+				(who.Unlinked is { } identity
+					? await links.EnsureUserAsync(identity, caller.GetEmail(context))
+					: throw CallerIdentityExtensions.NotRecognized());
+			return (await tenants.CreateOrganizationAsync(creator, caller.GetEmail(context), request)).ToMessage();
+		}
+
+		var userId = await caller.RequireUserIdAsync(context);
 
 		var organization = await tenants.OrganizationsFor(userId).FirstOrDefaultAsync(o => o.Id == request.Id);
 		if (organization is null)
