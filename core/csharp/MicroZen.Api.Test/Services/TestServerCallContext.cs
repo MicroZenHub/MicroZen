@@ -15,16 +15,21 @@ internal sealed class TestServerCallContext : ServerCallContext
 {
 	private readonly Dictionary<object, object> _userState = [];
 
-	private TestServerCallContext(int? apiKeyClientId)
+	private TestServerCallContext(int? apiKeyClientId, System.Security.Claims.ClaimsPrincipal? user = null)
 	{
 		var http = new DefaultHttpContext();
 		if (apiKeyClientId is { } clientId)
 			http.User = APIKeyIdentity.CreatePrincipal(clientId);
+		if (user is not null)
+			http.User = user;
 		_userState["__HttpContext"] = http;
 	}
 
 	/// <param name="apiKeyClientId">When set, the caller is authenticated by an API key of this client.</param>
 	public static TestServerCallContext Create(int? apiKeyClientId = null) => new(apiKeyClientId);
+
+	/// <summary>A call whose HttpContext carries <paramref name="user"/>, as a validated bearer token would.</summary>
+	public static TestServerCallContext CreateFor(System.Security.Claims.ClaimsPrincipal user) => new(null, user);
 
 	protected override IDictionary<object, object> UserStateCore => _userState;
 

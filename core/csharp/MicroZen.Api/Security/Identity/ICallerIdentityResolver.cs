@@ -9,7 +9,7 @@ namespace MicroZen.Api.Security.Identity;
 public interface ICallerIdentityResolver
 {
 	/// <summary>
-	/// Resolves the caller from the validated token: the user Guid, or neither when the caller is not mappable.
+	/// Resolves the caller: the Guid from the token claims, else the user of a live identity link, else an unlinked identity, else neither.
 	/// </summary>
 	/// <param name="call">The current gRPC call.</param>
 	/// <param name="ct">Cancellation token.</param>
@@ -26,7 +26,7 @@ public interface ICallerIdentityResolver
 /// The outcome of resolving a caller.
 /// </summary>
 /// <param name="UserId">The caller's user Guid, or null when the caller is not mappable.</param>
-/// <param name="Unlinked">A validated external identity with no user yet. Not produced until identity links exist (#154).</param>
+/// <param name="Unlinked">A validated external identity (Auth0, Google) with no live link yet. Only UpsertOrganization(Id = 0) may provision it.</param>
 public readonly record struct CallerResolution(Guid? UserId, ExternalIdentity? Unlinked = null);
 
 /// <summary>

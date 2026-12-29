@@ -45,7 +45,7 @@ public class IdentityAndBootstrapTests : TenantFixture
 		var unmappable = TenantTestKit.Unmappable;
 		var tenants = new TenantAccessService(db);
 		var clients = new MicroZen.Api.Services.ClientsGrpcService(db, unmappable, tenants);
-		var orgs = new MicroZen.Api.Services.OrganizationsService(db, unmappable, tenants);
+		var orgs = new MicroZen.Api.Services.OrganizationsService(db, unmappable, tenants, new MicroZen.Api.Security.Identity.IdentityLinkService(db, Microsoft.Extensions.Logging.Abstractions.NullLogger<MicroZen.Api.Security.Identity.IdentityLinkService>.Instance));
 		var keys = new MicroZen.Api.Services.ClientApiKeysService(db, unmappable, tenants);
 		var users = new MicroZen.Core.Api.Services.OrganizationUsersService(db, unmappable, tenants);
 

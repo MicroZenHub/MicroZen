@@ -36,6 +36,12 @@ public class MicroZenApiFactory : WebApplicationFactory<Program>
 	/// </summary>
 	public const string SubjectHeader = "X-Test-Sub";
 
+	/// <summary>When present, its value becomes the <c>iss</c> claim of the authenticated principal (#154).</summary>
+	public const string IssuerHeader = "X-Test-Iss";
+
+	/// <summary>When present, its value becomes the <c>email</c> claim of the authenticated principal (#154).</summary>
+	public const string EmailHeader = "X-Test-Email";
+
 	private readonly string _databaseName = $"MicroZenApiFactory_{Guid.NewGuid():N}";
 
 	protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -116,6 +122,8 @@ public class TestAuthHandler(
 		{
 			new Claim(ClaimTypes.NameIdentifier, subject), new Claim("sub", subject), new Claim("scope", "api/read")
 		};
+		if (Request.Headers.TryGetValue(MicroZenApiFactory.IssuerHeader, out var iss)) claims = [.. claims, new Claim("iss", iss.ToString())];
+		if (Request.Headers.TryGetValue(MicroZenApiFactory.EmailHeader, out var email)) claims = [.. claims, new Claim("email", email.ToString())];
 		var identity = new ClaimsIdentity(claims, SchemeName);
 		var principal = new ClaimsPrincipal(identity);
 		var ticket = new AuthenticationTicket(principal, SchemeName);

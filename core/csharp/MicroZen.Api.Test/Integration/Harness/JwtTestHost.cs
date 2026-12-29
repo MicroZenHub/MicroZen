@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -55,10 +56,19 @@ public sealed class JwtTestHost : IAsyncDisposable
 	/// <summary>Echoes what the real <c>ICallerIdentityResolver</c> makes of the validated principal (#79).</summary>
 	public const string WhoAmIPath = "/whoami";
 
+	/// <summary>Resolves the caller through the real resolver and identity links; "unlinked", a Guid, or "null" (#154).</summary>
+	public const string WhoAmILinkedPath = "/whoami-linked";
+
+	/// <summary>Provisions the validated caller through the real link service and returns the new user Guid (#154).</summary>
+	public const string ProvisionPath = "/provision";
+
 	private readonly WebApplication _app;
 	private readonly CoreState _state;
 
 	public HttpClient Client { get; }
+
+	/// <summary>The host's services, for tests that read the in-memory identity link store.</summary>
+	public IServiceProvider Services => _app.Services;
 
 	/// <summary>The configuration the host was built with.</summary>
 	public IConfiguration Configuration { get; }
@@ -123,12 +133,29 @@ public sealed class JwtTestHost : IAsyncDisposable
 		// The real default policy (authenticated + required scope), as AddMicroZenAuth registers it.
 		MicroZenCore::MicroZen.Core.Authorization.ScopeAuthorization.AddMicroZenScopePolicy(builder.Services, builder.Configuration);
 
+		// Real resolver and link service over a per-host InMemory store, for the *-linked endpoints.
+		var databaseName = $"JwtTestHost_{Guid.NewGuid():N}";
+		builder.Services.AddDbContext<MicroZen.Api.Context.MicroZenContext>(o => o.UseInMemoryDatabase(databaseName));
+		builder.Services.AddScoped<MicroZen.Api.Security.Identity.IIdentityLinkService, MicroZen.Api.Security.Identity.IdentityLinkService>();
+		builder.Services.AddScoped<MicroZen.Api.Security.Identity.ICallerIdentityResolver, MicroZen.Api.Security.Identity.CallerIdentityResolver>();
+
 		var app = builder.Build();
 		app.UseAuthentication();
 		app.UseAuthorization();
 		app.MapGet(ProtectedPath, () => "ok").RequireAuthorization();
 		var resolver = new MicroZen.Api.Security.Identity.CallerIdentityResolver(builder.Configuration);
 		app.MapGet(WhoAmIPath, (Microsoft.AspNetCore.Http.HttpContext http) => resolver.GetUserId(http.User)?.ToString() ?? "null").RequireAuthorization();
+		app.MapGet(WhoAmILinkedPath, async (Microsoft.AspNetCore.Http.HttpContext http, MicroZen.Api.Security.Identity.ICallerIdentityResolver caller) =>
+		{
+			var who = await caller.ResolveAsync(MicroZen.Core.Api.Test.Services.TestServerCallContext.CreateFor(http.User));
+			return who.UserId?.ToString() ?? (who.Unlinked is null ? "null" : "unlinked");
+		}).RequireAuthorization();
+		app.MapPost(ProvisionPath, async (Microsoft.AspNetCore.Http.HttpContext http, MicroZen.Api.Security.Identity.ICallerIdentityResolver caller, MicroZen.Api.Security.Identity.IIdentityLinkService links) =>
+		{
+			var who = await caller.ResolveAsync(MicroZen.Core.Api.Test.Services.TestServerCallContext.CreateFor(http.User));
+			if (who.UserId is { } existing) return existing.ToString();
+			return who.Unlinked is { } identity ? (await links.EnsureUserAsync(identity, http.User.FindFirst("email")?.Value)).ToString() : "null";
+		}).RequireAuthorization();
 		await app.StartAsync();
 		return new JwtTestHost(app, state, builder.Configuration);
 	}
@@ -160,6 +187,29 @@ public sealed class JwtTestHost : IAsyncDisposable
 		var response = await Client.SendAsync(request);
 		response.EnsureSuccessStatusCode();
 		return await response.Content.ReadAsStringAsync();
+	}
+
+	/// <summary>"unlinked", the user Guid (Guid claim or live link), or "null" (unmappable) for a validated token (#154).</summary>
+	public Task<string> WhoAmILinkedAsync(string bearerToken) => SendAsync(HttpMethod.Get, WhoAmILinkedPath, bearerToken);
+
+	/// <summary>Provisions the caller (as UpsertOrganization(Id = 0) would) and returns the user Guid, or "null".</summary>
+	public Task<string> ProvisionAsync(string bearerToken) => SendAsync(HttpMethod.Post, ProvisionPath, bearerToken);
+
+	private async Task<string> SendAsync(HttpMethod method, string path, string bearerToken)
+	{
+		using var request = new HttpRequestMessage(method, path);
+		request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+		var response = await Client.SendAsync(request);
+		response.EnsureSuccessStatusCode();
+		return await response.Content.ReadAsStringAsync();
+	}
+
+	/// <summary>Counts of (organization users, live identity links) in the host's InMemory store.</summary>
+	public async Task<(int Users, int Links)> CountsAsync()
+	{
+		await using var scope = _app.Services.CreateAsyncScope();
+		var db = scope.ServiceProvider.GetRequiredService<MicroZen.Api.Context.MicroZenContext>();
+		return (await db.OrganizationUsers.IgnoreQueryFilters().CountAsync(), await db.OrganizationUserIdentities.IgnoreQueryFilters().CountAsync());
 	}
 
 	public async ValueTask DisposeAsync()
