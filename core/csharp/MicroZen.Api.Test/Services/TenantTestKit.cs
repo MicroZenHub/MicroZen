@@ -11,7 +11,8 @@ namespace MicroZen.Core.Api.Test.Services;
 /// <summary>Returns a fixed caller, so unit tests need no HttpContext.</summary>
 internal sealed class FakeCallerIdentityResolver(Guid? userId, string? email = null) : ICallerIdentityResolver
 {
-	public Guid? GetUserId(ServerCallContext call) => userId;
+	public Task<CallerResolution> ResolveAsync(ServerCallContext call, CancellationToken ct = default) =>
+		Task.FromResult(new CallerResolution(userId));
 	public string? GetEmail(ServerCallContext call) => email;
 }
 

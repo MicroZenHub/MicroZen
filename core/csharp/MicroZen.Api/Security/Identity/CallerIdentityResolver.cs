@@ -26,7 +26,8 @@ public class CallerIdentityResolver : ICallerIdentityResolver
 	}
 
 	/// <inheritdoc />
-	public Guid? GetUserId(ServerCallContext call) => GetUserId(call.GetHttpContext().User);
+	public Task<CallerResolution> ResolveAsync(ServerCallContext call, CancellationToken ct = default) =>
+		Task.FromResult(new CallerResolution(GetUserId(call.GetHttpContext().User)));
 
 	/// <inheritdoc />
 	public string? GetEmail(ServerCallContext call) => call.GetHttpContext().User.FindFirstValue("email");

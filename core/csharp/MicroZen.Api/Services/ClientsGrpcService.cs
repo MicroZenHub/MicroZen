@@ -37,7 +37,7 @@ public class ClientsGrpcService(MicroZenContext db, ICallerIdentityResolver call
 	public override async Task<ManyClientsResponse> GetManyClients(ManyClientsRequest request, ServerCallContext context)
 	{
 		// Tenant check: ITenantAccessService.ClientsFor. Total and page share the same scoped query.
-		var scoped = tenants.ClientsFor(caller.RequireUserId(context));
+		var scoped = tenants.ClientsFor(await caller.RequireUserIdAsync(context));
 		var predicate = PredicateBuilder.New<Client>(true);
 		predicate.And(c => c.Type == request.Type);
 		if (!string.IsNullOrEmpty(request.SearchTerm))
@@ -84,7 +84,7 @@ public class ClientsGrpcService(MicroZenContext db, ICallerIdentityResolver call
 	// Tenant check: ITenantAccessService.ClientsFor
 	[Authorize]
 	public override async Task<ClientMessage> GetClient(ClientRequest request, ServerCallContext context) =>
-		(await tenants.ClientsFor(caller.RequireUserId(context))
+		(await tenants.ClientsFor(await caller.RequireUserIdAsync(context))
 			.Include(c => c.OAuth2Credentials)
 			.Include(c => c.AllowedClientOAuth2Credentials)
 			.FirstOrDefaultAsync(c => c.Id == request.Id)
@@ -143,7 +143,7 @@ public class ClientsGrpcService(MicroZenContext db, ICallerIdentityResolver call
 	[Authorize]
 	public override async Task<ClientMessage> CreateClient(ClientMessage request, ServerCallContext context)
 	{
-		var userId = caller.RequireUserId(context);
+		var userId = await caller.RequireUserIdAsync(context);
 		// Tenant check: the target organization must be one of the caller's. Same answer whether or not it exists.
 		if (!await tenants.IsMemberAsync(userId, request.OrganizationId))
 			throw new RpcException(new Status(StatusCode.PermissionDenied, "Not a member of the organization."));
@@ -177,7 +177,7 @@ public class ClientsGrpcService(MicroZenContext db, ICallerIdentityResolver call
 	[Authorize]
 	public override async Task<ClientMessage> UpdateClient(ClientMessage request, ServerCallContext context)
 	{
-		var userId = caller.RequireUserId(context);
+		var userId = await caller.RequireUserIdAsync(context);
 		var client = await tenants.ClientsFor(userId).Include(c => c.OAuth2Credentials).FirstOrDefaultAsync(c => c.Id == request.Id);
 		if (client is null)
 			throw TenantDenial.For(await tenants.ClientExistsAsync(request.Id), "Client not found.");
@@ -205,7 +205,7 @@ public class ClientsGrpcService(MicroZenContext db, ICallerIdentityResolver call
 	[Authorize]
 	public override async Task<AuthorizedClientsResponse> AuthorizeClients(AuthorizeClientsRequest request, ServerCallContext context)
 	{
-		var userId = caller.RequireUserId(context);
+		var userId = await caller.RequireUserIdAsync(context);
 		var client = await tenants.ClientsFor(userId)
 			.Include(c => c.AllowedClientOAuth2Credentials)
 			.FirstOrDefaultAsync(c => c.Id == request.Id);
@@ -248,7 +248,7 @@ public class ClientsGrpcService(MicroZenContext db, ICallerIdentityResolver call
 	[Authorize]
 	public override async Task<EmptyResponse> DisallowClients(DisallowClientsRequest request, ServerCallContext context)
 	{
-		var client = await tenants.ClientsFor(caller.RequireUserId(context))
+		var client = await tenants.ClientsFor(await caller.RequireUserIdAsync(context))
 			.Include(c => c.AllowedClientOAuth2Credentials)
 			.FirstOrDefaultAsync(c => c.Id == request.Id);
 		if (client is null)
@@ -272,7 +272,7 @@ public class ClientsGrpcService(MicroZenContext db, ICallerIdentityResolver call
 	[Authorize]
 	public override async Task<DeleteClientResponse> DeleteClient(DeleteClientRequest request, ServerCallContext context)
 	{
-		var userId = caller.RequireUserId(context);
+		var userId = await caller.RequireUserIdAsync(context);
 		var client = await tenants.ClientsFor(userId).FirstOrDefaultAsync(c => c.Id == request.Id);
 		if (client is null)
 			throw TenantDenial.For(await tenants.ClientExistsAsync(request.Id), "Client not found.");

@@ -1,4 +1,5 @@
 using Grpc.Core;
+using MicroZen.Grpc.V1;
 
 namespace MicroZen.Api.Security.Identity;
 
@@ -8,10 +9,11 @@ namespace MicroZen.Api.Security.Identity;
 public interface ICallerIdentityResolver
 {
 	/// <summary>
-	/// The caller's user Guid from the token, or null when absent or not a Guid.
+	/// Resolves the caller from the validated token: the user Guid, or neither when the caller is not mappable.
 	/// </summary>
 	/// <param name="call">The current gRPC call.</param>
-	Guid? GetUserId(ServerCallContext call);
+	/// <param name="ct">Cancellation token.</param>
+	Task<CallerResolution> ResolveAsync(ServerCallContext call, CancellationToken ct = default);
 
 	/// <summary>
 	/// The caller's email claim if present. Used only to bootstrap an <c>OrganizationUser</c> row.
@@ -19,3 +21,18 @@ public interface ICallerIdentityResolver
 	/// <param name="call">The current gRPC call.</param>
 	string? GetEmail(ServerCallContext call);
 }
+
+/// <summary>
+/// The outcome of resolving a caller.
+/// </summary>
+/// <param name="UserId">The caller's user Guid, or null when the caller is not mappable.</param>
+/// <param name="Unlinked">A validated external identity with no user yet. Not produced until identity links exist (#154).</param>
+public readonly record struct CallerResolution(Guid? UserId, ExternalIdentity? Unlinked = null);
+
+/// <summary>
+/// A validated identity at an external provider.
+/// </summary>
+/// <param name="Provider">The provider, from host configuration.</param>
+/// <param name="Issuer">The validated issuer.</param>
+/// <param name="Subject">The validated subject.</param>
+public sealed record ExternalIdentity(Provider Provider, string Issuer, string Subject);
