@@ -63,8 +63,8 @@ is external, nothing in this repo builds, serves, or tests it.
 
 Authentication and authorization are configured in `Program.cs` and implemented
 in the reusable `MicroZen.Core` library and the `MicroZen.Auth.<Provider>` provider packages.
-The host selects one with `MicroZen:Provider`: `cognito` (default) or `supabase`. The Entra, Auth0 and Google
-packages exist for consumer services and are not wired into this host (multi-provider host: #158).
+The host selects one with `MicroZen:Provider`: `cognito` (default), `supabase`, `auth0` or `google`. The Entra
+package exists for consumer services and is not wired into this host (multi-provider host: #158).
 
 - **OAuth2 / OpenID Connect.** `Program.cs` calls
   `AddMicroZenCognito(policies, OAuth2GrantType.AuthorizationCodeWithPKCE)` (or
@@ -111,7 +111,7 @@ packages exist for consumer services and are not wired into this host (multi-pro
 The diagram below shows a typical authorized request from a client (the dashboard
 or any other gRPC/JSON client) through the API, auth, and data layers. The JWT
 here is the **catalogued-client** token validated against the configured provider (AWS Cognito by default); it is not
-the dashboard's Supabase user-login token, which does not reach this API unless `MicroZen:Provider=supabase` is set and the dashboard sends it. Auth0 and Google users get 403 on user RPCs until the identity link table exists (#154).
+the dashboard's Supabase user-login token, which does not reach this API unless `MicroZen:Provider=supabase` is set and the dashboard sends it. Auth0 and Google users are mapped to a MicroZen user through the identity link table (#154); the first organization they create makes the link, and other user RPCs before that are `PermissionDenied`.
 
 ```mermaid
 flowchart TD

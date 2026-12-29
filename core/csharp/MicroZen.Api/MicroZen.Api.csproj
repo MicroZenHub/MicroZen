@@ -40,7 +40,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\MicroZen.Auth.Auth0\MicroZen.Auth.Auth0.csproj" />
     <ProjectReference Include="..\MicroZen.Auth.Cognito\MicroZen.Auth.Cognito.csproj" />
+    <ProjectReference Include="..\MicroZen.Auth.Google\MicroZen.Auth.Google.csproj" />
     <ProjectReference Include="..\MicroZen.Auth.Supabase\MicroZen.Auth.Supabase.csproj" />
   </ItemGroup>
 

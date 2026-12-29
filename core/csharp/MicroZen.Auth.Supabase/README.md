@@ -106,5 +106,5 @@ extra mapping.
   projects counts as two users. The default is one issuer.
 - **Register public clients.** Supabase OAuth clients are created in the Supabase dashboard. MicroZen only catalogues the
   `client_id`. PKCE needs no secret, so register a public client.
-- **One provider per API instance.** `MicroZen.Api` picks its provider with `MicroZen:Provider` (`cognito` by default, or
-  `supabase`).
+- **One provider per API instance.** `MicroZen.Api` picks its provider with `MicroZen:Provider` (`cognito` by default, `supabase`,
+  `auth0` or `google`).

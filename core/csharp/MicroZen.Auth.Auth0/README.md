@@ -95,16 +95,24 @@ The `permissions` claim is not read. Only `scope` counts.
 - **401 with a good token.** Check that `iss` equals `https://{Auth0:Domain}/` exactly, and that the client is registered in MicroZen with provider `Auth0`.
 - **403 on a user RPC of the MicroZen API itself.** See the next section.
 
-## User ids and organizations (operator workaround)
+## User ids and organizations
 
-Auth0 `sub` looks like `auth0|6553da60a54af58e29493993`, which is not a Guid. The MicroZen API needs a Guid user id for its per-organization rules, so an Auth0 user gets 403 there until the identity link table ([#154](https://github.com/MicroZenHub/MicroZen/issues/154)) exists. A service that only uses this package to validate tokens is not affected.
+Auth0 `sub` looks like `auth0|6553da60a54af58e29493993`, which is not a Guid. The MicroZen API needs a Guid user id for its per-organization rules, so it keeps a link table ([#154](https://github.com/MicroZenHub/MicroZen/issues/154)) from the token's issuer and `sub` to a MicroZen user. A service that only uses this package to validate tokens is not affected.
 
-Until then you can supply the Guid yourself:
+How a new Auth0 user gets in:
+
+1. The first call that creates an organization (`UpsertOrganization` with Id 0) creates the MicroZen user and the link, and makes the caller the first member.
+2. Every other user RPC before that returns `PermissionDenied` ("Caller identity is not recognized.").
+3. Later calls find the link by the token's issuer and `sub`, so the same user always gets the same MicroZen user.
+
+The email claim is stored on the new user but is never used to match a person to a link. A different Auth0 tenant, or a changed `sub`, is a different user. Machine tokens (`{client_id}@clients`) are never linked.
+
+To run the MicroZen API itself on Auth0, set `MicroZen:Provider` to `auth0` together with `Auth0:Domain` and `Auth0:Audience`. One provider per API host; hosting several is [#158](https://github.com/MicroZenHub/MicroZen/issues/158).
+
+A Guid claim still wins and skips the link table. If you prefer to supply the Guid yourself:
 
 1. An Auth0 Action stores a Guid in the user's `app_metadata` (never `user_metadata`, which the user can edit) and adds it to the access token as a namespaced claim, for example `https://microzen.io/user_id`.
 2. On the MicroZen API host, set `MicroZen:UserIdClaims` to `["https://microzen.io/user_id"]`.
-
-If the claim is missing the caller gets 403.
 
 Auth0 `org_id` is not read and is not a MicroZen organization.
 

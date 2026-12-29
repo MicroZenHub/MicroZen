@@ -45,13 +45,13 @@ Backend - `core/csharp` holds `MicroZen.Core.sln` with these projects:
 - `MicroZen.Auth.Cognito` - AWS Cognito provider package (`CognitoAuthProvider`,
   `Flows/`). One `MicroZen.Auth.<Provider>` project per provider.
 - `MicroZen.Auth.Supabase` - Supabase provider package (`SupabaseAuthProvider`,
-  `SupabaseOptions`, `Flows/`). The API picks one provider with `MicroZen:Provider` (`cognito` or `supabase`).
+  `SupabaseOptions`, `Flows/`). The API picks one provider with `MicroZen:Provider` (`cognito`, `supabase`, `auth0` or `google`).
 - `MicroZen.Auth.Entra` - Microsoft Entra provider package (`EntraAuthProvider`,
   `EntraOptions`, `Flows/`). Reads `MicroZen:Entra:Tenants` and `MicroZen:Entra:Audiences`.
 - `MicroZen.Auth.Auth0` - Auth0 provider package (`Auth0AuthProvider`, `Auth0Options`,
   `Flows/`). Reads `Auth0:Domain` and `Auth0:Audience`.
 - `MicroZen.Auth.Google` - Google provider package (`GoogleAuthProvider`, `Flows/`); validates Google ID tokens.
-  The API does not reference the Entra, Auth0 or Google packages.
+  The API references the Auth0 and Google packages but not the Entra package.
 - `MicroZen.Api.Test` - xUnit tests.
 
 ## Workspace conventions
