@@ -22,7 +22,7 @@ public class OrganizationUsersService(MicroZenContext db, ICallerIdentityResolve
 	// Tenant check: ITenantAccessService.IsMemberAsync
 	public override async Task<GetOrganizationUsersResponse> GetOrganizationUsers(GetOrganizationUsersRequest request, ServerCallContext context)
 	{
-		if (!await tenants.IsMemberAsync(caller.RequireUserId(context), request.OrganizationId))
+		if (!await tenants.IsMemberAsync(await caller.RequireUserIdAsync(context), request.OrganizationId))
 			throw TenantDenial.For(await tenants.OrganizationExistsAsync(request.OrganizationId), "Organization not found");
 
 		var response = new GetOrganizationUsersResponse();

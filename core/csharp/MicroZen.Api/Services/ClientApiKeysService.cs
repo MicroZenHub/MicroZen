@@ -24,7 +24,7 @@ public class ClientApiKeysService(MicroZenContext db, ICallerIdentityResolver ca
 	/// <exception cref="RpcException"><see cref="StatusCode.PermissionDenied"/> - The client belongs to another organization. <see cref="StatusCode.NotFound"/> - no such client.</exception>
 	public override async Task<RequestClientApiKeyResponse> RequestClientApiKey(RequestClientApiKeyRequest request, ServerCallContext context)
 	{
-		var userId = caller.RequireUserId(context);
+		var userId = await caller.RequireUserIdAsync(context);
 		// Tenant check: ITenantAccessService.ClientsFor
 		if (!await tenants.ClientsFor(userId).AnyAsync(c => c.Id == request.ClientId))
 			throw TenantDenial.For(await tenants.ClientExistsAsync(request.ClientId), "Client not found.");
@@ -50,7 +50,7 @@ public class ClientApiKeysService(MicroZenContext db, ICallerIdentityResolver ca
 	/// <exception cref="RpcException"><see cref="StatusCode.NotFound"/> gRPC Exception thrown if API Key is not found</exception>
 	public override async Task<UpdateClientApiKeyResponse> UpdateClientApiKey(UpdateClientApiKeyRequest request, ServerCallContext context)
 	{
-		var userId = caller.RequireUserId(context);
+		var userId = await caller.RequireUserIdAsync(context);
 		// Tenant check: ITenantAccessService.ApiKeysFor
 		var existingClientAPIKey = await tenants.ApiKeysFor(userId).FirstOrDefaultAsync(x => x.ApiKey == request.ApiKey);
 		if (existingClientAPIKey is null)
@@ -73,7 +73,7 @@ public class ClientApiKeysService(MicroZenContext db, ICallerIdentityResolver ca
 	/// <exception cref="RpcException"><see cref="StatusCode.NotFound"/> gRPC Exception thrown if API Key is not found</exception>
 	public override async Task<DisableClientApiKeyResponse> DisableClientApiKey(DisableClientApiKeyRequest request, ServerCallContext context)
 	{
-		var userId = caller.RequireUserId(context);
+		var userId = await caller.RequireUserIdAsync(context);
 		// Tenant check: ITenantAccessService.ApiKeysFor
 		var existingClientAPIKey = await tenants.ApiKeysFor(userId).FirstOrDefaultAsync(x => x.ApiKey == request.ApiKey);
 		if (existingClientAPIKey is null)

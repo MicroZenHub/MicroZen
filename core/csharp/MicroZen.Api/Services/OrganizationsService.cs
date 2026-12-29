@@ -27,7 +27,7 @@ public class OrganizationsService(MicroZenContext db, ICallerIdentityResolver ca
 		// is only applied to composable LINQ queries. FindAsync is a key lookup that
 		// short-circuits on the change tracker and bypasses the filter, so a soft-deleted
 		// org would still be returned here. Query instead so #55 is actually fixed.
-		(await tenants.OrganizationsFor(caller.RequireUserId(context)).FirstOrDefaultAsync(o => o.Id == request.Id))?.ToMessage() ??
+		(await tenants.OrganizationsFor(await caller.RequireUserIdAsync(context)).FirstOrDefaultAsync(o => o.Id == request.Id))?.ToMessage() ??
 		throw TenantDenial.For(await tenants.OrganizationExistsAsync(request.Id), "Organization not found");
 
 	/// <inheritdoc />
@@ -45,7 +45,7 @@ public class OrganizationsService(MicroZenContext db, ICallerIdentityResolver ca
 			var searchTerm = request.SearchTerm.ToLower();
 			predicate.And(o => o.Name.ToLower().Contains(searchTerm));
 		}
-		var organizations = await tenants.OrganizationsFor(caller.RequireUserId(context))
+		var organizations = await tenants.OrganizationsFor(await caller.RequireUserIdAsync(context))
 			.Where(predicate)
 			.Select(o => o.ToMessage())
 			.ToListAsync();
@@ -62,7 +62,7 @@ public class OrganizationsService(MicroZenContext db, ICallerIdentityResolver ca
 	// Tenant check: ITenantAccessService.OrganizationsFor / CreateOrganizationAsync
 	public override async Task<OrganizationMessage> UpsertOrganization(OrganizationMessage request, ServerCallContext context)
 	{
-		var userId = caller.RequireUserId(context);
+		var userId = await caller.RequireUserIdAsync(context);
 		if (request.Id == 0)
 			return (await tenants.CreateOrganizationAsync(userId, caller.GetEmail(context), request)).ToMessage();
 
@@ -83,7 +83,7 @@ public class OrganizationsService(MicroZenContext db, ICallerIdentityResolver ca
 	// Tenant check: ITenantAccessService.OrganizationsFor (FindAsync would bypass the tenant predicate)
 	public override async Task<DisableOrganizationResponse> DisableOrganization(DisableOrganizationRequest request, ServerCallContext context)
 	{
-		var userId = caller.RequireUserId(context);
+		var userId = await caller.RequireUserIdAsync(context);
 		var organization = await tenants.OrganizationsFor(userId).FirstOrDefaultAsync(o => o.Id == request.Id);
 		if (organization is null)
 			throw TenantDenial.For(await tenants.OrganizationExistsAsync(request.Id), $"No Organization found for Id {request.Id}");
@@ -105,7 +105,7 @@ public class OrganizationsService(MicroZenContext db, ICallerIdentityResolver ca
 		// The org being re-enabled is, by definition, soft-deleted, so the global
 		// DeletedOn == null query filter would hide it; the tenant service opts out of
 		// the filters and re-applies the membership check by hand.
-		var userId = caller.RequireUserId(context);
+		var userId = await caller.RequireUserIdAsync(context);
 		var organization = await tenants.OrganizationsForIncludingDeleted(userId)
 			.FirstOrDefaultAsync(o => o.Id == request.Id);
 		if (organization is null)

@@ -120,7 +120,7 @@ builder.Services.AddDbContext<DbContext, MicroZenContext>(options =>
 	options.UseNpgsql(builder.Configuration.GetConnectionString(MicroZenConnectionString));
 });
 
-builder.Services.AddSingleton<ICallerIdentityResolver, CallerIdentityResolver>();
+builder.Services.AddScoped<ICallerIdentityResolver, CallerIdentityResolver>();
 builder.Services.AddScoped<ITenantAccessService, TenantAccessService>();
 
 var app = builder.Build();

@@ -14,7 +14,8 @@ public static class CallerIdentityExtensions
 	/// <param name="resolver">The resolver.</param>
 	/// <param name="call">The current gRPC call.</param>
 	/// <exception cref="RpcException">PermissionDenied - Caller identity is not recognized.</exception>
-	public static Guid RequireUserId(this ICallerIdentityResolver resolver, ServerCallContext call) =>
-		resolver.GetUserId(call) ??
+	/// <param name="ct">Cancellation token.</param>
+	public static async Task<Guid> RequireUserIdAsync(this ICallerIdentityResolver resolver, ServerCallContext call, CancellationToken ct = default) =>
+		(await resolver.ResolveAsync(call, ct)).UserId ??
 		throw new RpcException(new Status(StatusCode.PermissionDenied, "Caller identity is not recognized."));
 }
