@@ -20,7 +20,7 @@ capabilities (grounded in `README.md` and the source):
 - OAuth2 / OpenID Connect support for authentication, managing client IDs and
   secrets across multiple OAuth2 flows. Provider packages (on top of
   `MicroZen.Core`) exist for Cognito, Supabase, Entra, Auth0 and Google; the API
-  host itself can run `cognito` or `supabase`. Grant types per provider and the
+  host itself can run `cognito`, `supabase`, `auth0` or `google`. Grant types per provider and the
   known gaps are in [`ecosystem.md`](./ecosystem.md) sections 3-4.
 - API-key based authorization alongside JWT bearer authentication. All gRPC
   service endpoints require authentication: the service classes carry

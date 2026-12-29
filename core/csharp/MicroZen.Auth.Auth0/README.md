@@ -93,7 +93,7 @@ The `permissions` claim is not read. Only `scope` counts.
 - **401 on every call.** The client app did not send an `audience`. Auth0 then issues an opaque token, which is not a JWT and is rejected. Request the API Identifier as `audience`.
 - **401 right after start.** MicroZen has not been polled yet, so no client is allowed. Wait for the first poll.
 - **401 with a good token.** Check that `iss` equals `https://{Auth0:Domain}/` exactly, and that the client is registered in MicroZen with provider `Auth0`.
-- **403 on a user RPC of the MicroZen API itself.** See the next section.
+- **`PermissionDenied` on a user RPC of the MicroZen API itself.** The user has no link yet; see the next section.
 
 ## User ids and organizations
 
