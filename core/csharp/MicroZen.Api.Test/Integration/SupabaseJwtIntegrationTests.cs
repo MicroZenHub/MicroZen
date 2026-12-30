@@ -410,6 +410,25 @@ public class SupabaseJwtIntegrationTests
 	}
 
 	[Fact]
+	public async Task IncomingTokenUseId_DoesNotSkipTheScopeCheck()
+	{
+		await using var f = await StartAsync();
+		// Core skips the scope check for token_use = id. A custom auth hook could add that claim; it must never get through.
+		Equal(HttpStatusCode.Forbidden, await f.StatusOf(f.Mint(new() { ["token_use"] = "id", ["scope"] = "openid email" })));
+		Equal(HttpStatusCode.Forbidden, await f.StatusOf(f.Mint(new() { ["token_use"] = "id", ["scope"] = "openid" }, "ES256")));
+		Equal(HttpStatusCode.OK, await f.StatusOf(f.Mint(new() { ["token_use"] = "id", ["scope"] = "api/read" })));
+		Equal(HttpStatusCode.OK, await f.StatusOf(f.Mint(new() { ["token_use"] = "id" }))); // no scope: the implied scope still applies
+	}
+
+	[Fact]
+	public async Task IncomingTokenUseAccess_IsScopeCheckedAsUsual()
+	{
+		await using var f = await StartAsync();
+		Equal(HttpStatusCode.OK, await f.StatusOf(f.Mint(new() { ["token_use"] = "access", ["scope"] = "api/read" })));
+		Equal(HttpStatusCode.Forbidden, await f.StatusOf(f.Mint(new() { ["token_use"] = "access", ["scope"] = "openid" })));
+	}
+
+	[Fact]
 	public async Task TokenWithItsOwnScope_IsNeverOverwritten()
 	{
 		await using var f = await StartAsync();
