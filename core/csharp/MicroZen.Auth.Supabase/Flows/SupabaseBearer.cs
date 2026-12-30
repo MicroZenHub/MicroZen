@@ -91,6 +91,7 @@ internal static class SupabaseBearer
 					context.Fail(reason);
 					return Task.CompletedTask;
 				}
+				TokenKind.MarkAsAccessToken(context.Principal);
 				ImpliedScope.Apply(context.Principal, config);
 				return Task.CompletedTask;
 			},

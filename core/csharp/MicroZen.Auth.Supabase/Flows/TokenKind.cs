@@ -25,4 +25,16 @@ internal static class TokenKind
 			return "Supabase anonymous users are not allowed for this API.";
 		return null;
 	}
+
+	/// <summary>
+	/// Replaces any <c>token_use</c> the token brought with <c>access</c>. MicroZen.Core skips the scope check for <c>token_use=id</c>,
+	/// so a claim from a Supabase auth hook must never decide that. Supabase tokens are always scope-checked.
+	/// </summary>
+	public static void MarkAsAccessToken(ClaimsPrincipal? principal)
+	{
+		if (principal?.Identity is not ClaimsIdentity identity) return;
+		foreach (var claim in principal.FindAll("token_use").ToList())
+			claim.Subject?.RemoveClaim(claim);
+		identity.AddClaim(new Claim("token_use", "access"));
+	}
 }
