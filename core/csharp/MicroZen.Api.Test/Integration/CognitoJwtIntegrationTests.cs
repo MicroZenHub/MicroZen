@@ -145,6 +145,26 @@ public class CognitoJwtIntegrationTests
 	}
 
 	[Theory, MemberData(nameof(FlowNames))]
+	public async Task WrongAlgorithm_Hs256SignedWithPublicKeyMaterial_IsDenied(string flow)
+	{
+		await using var f = await StartAsync(flow);
+		// Key confusion: the "secret" is the public modulus, which anyone can read from JWKS.
+		var modulus = f.Authority.CurrentKey.Rsa!.ExportParameters(false).Modulus!;
+		var secret = new SymmetricSecurityKey(modulus) { KeyId = f.Authority.CurrentKey.KeyId };
+		var token = f.Mint(f.Spec with { Algorithm = SecurityAlgorithms.HmacSha256 }, secret);
+		Equal(HttpStatusCode.Unauthorized, await f.StatusOf(token));
+	}
+
+	[Theory, MemberData(nameof(FlowNames))]
+	public async Task WrongAlgorithm_Rs384SignedWithPublishedKey_IsDenied(string flow)
+	{
+		await using var f = await StartAsync(flow);
+		// The signature is valid for the published key; only an RS256-only rule can stop it.
+		var token = f.Mint(f.Spec with { Algorithm = SecurityAlgorithms.RsaSha384 });
+		Equal(HttpStatusCode.Unauthorized, await f.StatusOf(token));
+	}
+
+	[Theory, MemberData(nameof(FlowNames))]
 	public async Task ValidToken_FromUnregisteredClient_IsDenied(string flow)
 	{
 		await using var f = await StartAsync(flow);
