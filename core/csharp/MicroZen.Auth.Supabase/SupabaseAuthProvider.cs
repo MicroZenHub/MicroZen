@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,10 +29,14 @@ public class SupabaseAuthProvider : IMicroZenAuthProvider
 	/// <inheritdoc />
 	/// <exception cref="InvalidOperationException">Thrown when the <c>MicroZen:Supabase</c> options are invalid</exception>
 	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, OAuth2GrantType[] grantTypes)
+		=> AddAuthentication(builder, services, grantTypes, JwtBearerDefaults.AuthenticationScheme);
+
+	/// <inheritdoc />
+	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, OAuth2GrantType[] grantTypes, string scheme)
 	{
 		if (grantTypes.Contains(OAuth2GrantType.AuthorizationCodeWithPKCE) || grantTypes.Contains(OAuth2GrantType.RefreshToken))
 		{
-			builder.AddSupabaseJwtBearer(services);
+			builder.AddSupabaseJwtBearer(services, scheme);
 		}
 		else
 		{

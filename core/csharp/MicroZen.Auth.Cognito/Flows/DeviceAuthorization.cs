@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MicroZen.Auth.Cognito.Flows;
@@ -18,6 +19,7 @@ public static class DeviceAuthorization
 	/// </summary>
 	/// <param name="builder"><see cref="AuthenticationBuilder"/></param>
 	/// <param name="services"><see cref="IServiceCollection" /></param>
-	public static void AddDeviceAuthorizationJwtBearer(this AuthenticationBuilder builder, IServiceCollection services)
-		=> builder.AddAuthorizationCodeJwtBearer(services);
+	/// <param name="scheme">The authentication scheme to register under. "Bearer" for a single provider.</param>
+	public static void AddDeviceAuthorizationJwtBearer(this AuthenticationBuilder builder, IServiceCollection services, string scheme = JwtBearerDefaults.AuthenticationScheme)
+		=> builder.AddAuthorizationCodeJwtBearer(services, scheme);
 }

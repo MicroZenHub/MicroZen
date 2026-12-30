@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,10 @@ public class GoogleAuthProvider : IMicroZenAuthProvider
 	/// </summary>
 	/// <inheritdoc />
 	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, OAuth2GrantType[] grantTypes)
+		=> AddAuthentication(builder, services, grantTypes, JwtBearerDefaults.AuthenticationScheme);
+
+	/// <inheritdoc />
+	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, OAuth2GrantType[] grantTypes, string scheme)
 	{
 		// Every user flow ends with the client holding a Google ID token (request the "openid" scope), so they share one handler.
 		// Google OAuth clients have no client_credentials grant, so that grant alone is not supported.
@@ -30,7 +35,7 @@ public class GoogleAuthProvider : IMicroZenAuthProvider
 			|| grantTypes.Contains(OAuth2GrantType.RefreshToken)
 			|| grantTypes.Contains(OAuth2GrantType.DeviceAuthorization))
 		{
-			builder.AddAuthorizationCodeJwtBearer(services);
+			builder.AddAuthorizationCodeJwtBearer(services, scheme);
 		}
 		else
 		{

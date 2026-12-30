@@ -23,6 +23,8 @@ public sealed class Auth0ProviderUnderTest : IAuthProviderUnderTest
 	/// </summary>
 	public SecurityKey? ExtraSigningKey { get; init; }
 
+	public string Scheme { get; init; } = JwtBearerDefaults.AuthenticationScheme;
+
 	public string Name => "auth0";
 
 	public IReadOnlyDictionary<string, string?> Configuration => new Dictionary<string, string?>
@@ -37,9 +39,9 @@ public sealed class Auth0ProviderUnderTest : IAuthProviderUnderTest
 
 	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, GrantType[] grantTypes)
 	{
-		new Auth0AuthProvider().AddAuthentication(builder, services, grantTypes);
+		new Auth0AuthProvider().AddAuthentication(builder, services, grantTypes, Scheme);
 		if (ExtraSigningKey is not { } extra) return;
-		services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
+		services.PostConfigure<JwtBearerOptions>(Scheme, o =>
 		{
 			var resolver = o.TokenValidationParameters.IssuerSigningKeyResolver;
 			o.TokenValidationParameters.IssuerSigningKeyResolver = (token, jwt, kid, p) => resolver(token, jwt, kid, p).Append(extra);

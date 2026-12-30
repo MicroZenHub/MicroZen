@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,20 +23,24 @@ public class CognitoAuthProvider : IMicroZenAuthProvider
 	/// </summary>
 	/// <inheritdoc />
 	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, OAuth2GrantType[] grantTypes)
+		=> AddAuthentication(builder, services, grantTypes, JwtBearerDefaults.AuthenticationScheme);
+
+	/// <inheritdoc />
+	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, OAuth2GrantType[] grantTypes, string scheme)
 	{
 		// RefreshToken is exchanged at the Cognito token endpoint by the client; the tokens it returns
 		// are user-pool tokens validated exactly like Authorization Code tokens, so it shares that handler.
 		if (grantTypes.Contains(OAuth2GrantType.AuthorizationCode) || grantTypes.Contains(OAuth2GrantType.AuthorizationCodeWithPKCE) || grantTypes.Contains(OAuth2GrantType.RefreshToken))
 		{
-			builder.AddAuthorizationCodeJwtBearer(services);
+			builder.AddAuthorizationCodeJwtBearer(services, scheme);
 		}
 		else if (grantTypes.Contains(OAuth2GrantType.ClientCredentials))
 		{
-			builder.AddClientCredentialsJwtBearer(services);
+			builder.AddClientCredentialsJwtBearer(services, scheme);
 		}
 		else if (grantTypes.Contains(OAuth2GrantType.DeviceAuthorization))
 		{
-			builder.AddDeviceAuthorizationJwtBearer(services);
+			builder.AddDeviceAuthorizationJwtBearer(services, scheme);
 		}
 		else
 		{

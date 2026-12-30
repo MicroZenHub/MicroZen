@@ -1,5 +1,6 @@
 extern alias MicroZenCore;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using MicroZen.Auth.Google;
 using Credentials = MicroZenCore::MicroZen.Grpc.V1.OAuth2Credentials;
@@ -13,12 +14,14 @@ public sealed class GoogleProviderUnderTest : IAuthProviderUnderTest
 {
 	public const string Issuer = "https://accounts.google.com";
 
+	public string Scheme { get; init; } = JwtBearerDefaults.AuthenticationScheme;
+
 	public string Name => "google";
 
 	public string IssuerFor(Credentials registration) => Issuer;
 
 	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, GrantType[] grantTypes) =>
-		new GoogleAuthProvider().AddAuthentication(builder, services, grantTypes);
+		new GoogleAuthProvider().AddAuthentication(builder, services, grantTypes, Scheme);
 
 	/// <summary>A Google OAuth client registration: no pool and no region.</summary>
 	public static Credentials Client(string clientId, GrpcProvider provider = GrpcProvider.Google) => new()

@@ -1,5 +1,6 @@
 extern alias MicroZenCore;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using MicroZen.Auth.Supabase;
 using CoreProvider = MicroZenCore::MicroZen.Grpc.V1.Provider;
@@ -21,6 +22,8 @@ public sealed class SupabaseProviderUnderTest(
 	/// <summary>A clearly fake project ref.</summary>
 	public const string Issuer = "https://abcdefghijklmnopqrst.supabase.co/auth/v1";
 
+	public string Scheme { get; init; } = JwtBearerDefaults.AuthenticationScheme;
+
 	public string Name => "supabase";
 
 	public IReadOnlyDictionary<string, string?> Configuration { get; } =
@@ -32,7 +35,7 @@ public sealed class SupabaseProviderUnderTest(
 	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, GrantType[] grantTypes)
 	{
 		beforeRegistration?.Invoke(services);
-		new SupabaseAuthProvider().AddAuthentication(builder, services, grantTypes);
+		new SupabaseAuthProvider().AddAuthentication(builder, services, grantTypes, Scheme);
 	}
 
 	/// <summary>A registration for a Supabase OAuth client. Supabase has no secret for a public (PKCE) client.</summary>

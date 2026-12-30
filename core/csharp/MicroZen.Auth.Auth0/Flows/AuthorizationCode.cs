@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MicroZen.Auth.Auth0.Flows;
@@ -13,6 +14,7 @@ public static class AuthorizationCode
 	/// </summary>
 	/// <param name="builder"><see cref="AuthenticationBuilder"/></param>
 	/// <param name="services"><see cref="IServiceCollection" /></param>
-	public static void AddAuthorizationCodeJwtBearer(this AuthenticationBuilder builder, IServiceCollection services)
-		=> Auth0Bearer.Add(builder, services, machineToken: false);
+	/// <param name="scheme">The authentication scheme to register under. "Bearer" for a single provider.</param>
+	public static void AddAuthorizationCodeJwtBearer(this AuthenticationBuilder builder, IServiceCollection services, string scheme = JwtBearerDefaults.AuthenticationScheme)
+		=> Auth0Bearer.Add(builder, services, scheme, machineToken: false);
 }

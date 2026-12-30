@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,20 +20,24 @@ public class Auth0AuthProvider : IMicroZenAuthProvider
 
 	/// <inheritdoc />
 	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, OAuth2GrantType[] grantTypes)
+		=> AddAuthentication(builder, services, grantTypes, JwtBearerDefaults.AuthenticationScheme);
+
+	/// <inheritdoc />
+	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, OAuth2GrantType[] grantTypes, string scheme)
 	{
 		// RefreshToken is exchanged at the Auth0 token endpoint by the client; the access token it returns
 		// is a user token validated exactly like an Authorization Code token, so it shares that handler.
 		if (grantTypes.Contains(OAuth2GrantType.AuthorizationCode) || grantTypes.Contains(OAuth2GrantType.AuthorizationCodeWithPKCE) || grantTypes.Contains(OAuth2GrantType.RefreshToken))
 		{
-			builder.AddAuthorizationCodeJwtBearer(services);
+			builder.AddAuthorizationCodeJwtBearer(services, scheme);
 		}
 		else if (grantTypes.Contains(OAuth2GrantType.ClientCredentials))
 		{
-			builder.AddClientCredentialsJwtBearer(services);
+			builder.AddClientCredentialsJwtBearer(services, scheme);
 		}
 		else if (grantTypes.Contains(OAuth2GrantType.DeviceAuthorization))
 		{
-			builder.AddDeviceAuthorizationJwtBearer(services);
+			builder.AddDeviceAuthorizationJwtBearer(services, scheme);
 		}
 		else
 		{

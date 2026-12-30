@@ -35,6 +35,9 @@ public interface IAuthProviderUnderTest
 	/// <summary>The <c>iss</c> the provider expects for the given client registration.</summary>
 	string IssuerFor(Credentials registration);
 
+	/// <summary>The authentication scheme the provider registers under, and the host's default scheme. "Bearer" unless a test names another (#158).</summary>
+	string Scheme => JwtBearerDefaults.AuthenticationScheme;
+
 	/// <summary>Registers the provider's JWT validation exactly as the real entry point does.</summary>
 	void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, GrantType[] grantTypes);
 
@@ -122,7 +125,7 @@ public sealed class JwtTestHost : IAsyncDisposable
 		builder.Services.AddSingleton(state);
 
 		System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
-		provider.AddAuthentication(builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme), builder.Services, grantTypes);
+		provider.AddAuthentication(builder.Services.AddAuthentication(provider.Scheme), builder.Services, grantTypes);
 
 		// Send discovery + JWKS requests to the in-process authority. Nothing else about validation is touched.
 		builder.Services.ConfigureAll<JwtBearerOptions>(o =>
