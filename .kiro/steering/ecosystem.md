@@ -66,9 +66,9 @@ Supabase as a peer of Cognito, Entra, Auth0, and Google.
   Azure (1), Google (2), Supabase (3) and Auth0 (4). Okta is not covered (#155).
   The dashboard's `MicroZenProvider` enum still lists only AWS, Azure and Google;
   adding Supabase and Auth0 there is MicroZen.Web #23.
-- The **API host** (`MicroZen.Api/Program.cs`) can select only **cognito** (the
-  default) or **supabase**, through `MicroZen:Provider`. Any other value stops
-  startup. The Entra, Auth0 and Google packages are for consumer services and are
+- The **API host** (`MicroZen.Api/Program.cs`) selects one of **cognito** (the
+  default), **supabase**, **auth0** or **google**, through `MicroZen:Provider`. Any
+  other value stops startup. The Entra package is for consumer services and is
   not wired into the API host. A host that accepts several providers is #158.
 - Each provider package copies its own JWT plumbing today (#157). The packages are
   not published to NuGet yet (#156).
@@ -143,8 +143,8 @@ opaque and are rejected with 401.
 
 - **Authorization Code**, **Authorization Code with PKCE**, **Device Authorization** and **Refresh Token** (one handler).
 - **Client Credentials** is not supported (Google OAuth clients have no such grant): it throws `NotImplementedException`.
-- The `aud` claim must be a client registered in MicroZen with provider Google. A Google `sub` is not a Guid, so it
-  gets 403 on the MicroZen API's tenant-scoped RPCs until the identity link table (#154) exists.
+- The `aud` claim must be a client registered in MicroZen with provider Google. A Google `sub` is not a Guid, so the
+  MicroZen API links it to a user through the identity link table (#154); see "Documented gaps".
 
 ### Documented gaps
 
@@ -156,14 +156,15 @@ table). Known gaps:
   same five flows, but `SUPPORTED_GRANT_TYPES` lists them as selectable only for
   AWS. Azure (Entra), Google, Supabase and Auth0 render disabled there even
   though their packages accept flows (MicroZen.Web #23).
-- **Auth0 and Google users get 403 on the MicroZen API's own user RPCs.** Their
-  `sub` is not a Guid, so per-organization authorization (#79) cannot map it to a
-  user until the identity link table exists (#154). The API-key RPCs are not
-  affected (#144, #146).
+- **Auth0 and Google users need a link first on the MicroZen API's own user RPCs.** Their
+  `sub` is not a Guid, so the API looks up the token's issuer and `sub` in the identity link
+  table (#154). The first organization a user creates (`UpsertOrganization` with Id 0)
+  creates the user and the link. Every other call before that is `PermissionDenied`.
+  Email is never used to match. The API-key RPCs are not affected (#144, #146).
 - **Roles** are not built; organization membership is full access (#145).
 - **Shared JWT plumbing** is copied into each provider package (#157), and the
   packages are **not on NuGet** yet (#156).
-- **One provider per API host** (`cognito` or `supabase`); a multi-provider host is #158.
+- **One provider per API host** (`cognito`, `supabase`, `auth0` or `google`); a multi-provider host is #158.
 - **Okta** is not covered by any package or by the `Provider` enum (#155).
 - **The dashboard** does not list Supabase or Auth0 as providers (MicroZen.Web #23).
 

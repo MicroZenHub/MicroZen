@@ -52,12 +52,44 @@ public class ProviderSwitchTests
 		Contains("Supabase:Issuers", Unwrap(ex).Message);
 	}
 
+	[Theory]
+	[InlineData("auth0")]
+	[InlineData("AUTH0")]
+	public async Task Auth0_StartsAndProtectsRoutes(string value)
+	{
+		var factory = With(
+			("MicroZen:Provider", value),
+			("Auth0:Domain", "acme.us.auth0.com"),
+			("Auth0:Audience", "https://api.acme.example"));
+		using var client = factory.CreateClient();
+		Equal(System.Net.HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/client/1")).StatusCode);
+	}
+
+	[Fact]
+	public void Auth0_WithoutDomainAndAudience_FailsToStart()
+	{
+		var factory = With(("MicroZen:Provider", "auth0"));
+		var ex = ThrowsAny<Exception>(() => factory.CreateClient());
+		Contains("Auth0:Domain is required", Unwrap(ex).Message);
+	}
+
+	[Theory]
+	[InlineData("google")]
+	[InlineData("GOOGLE")]
+	public async Task Google_StartsAndProtectsRoutes(string value)
+	{
+		var factory = With(("MicroZen:Provider", value));
+		using var client = factory.CreateClient();
+		Equal(System.Net.HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/client/1")).StatusCode);
+	}
+
 	[Fact]
 	public void UnknownProvider_FailsToStart()
 	{
 		var factory = With(("MicroZen:Provider", "okta"));
 		var ex = ThrowsAny<Exception>(() => factory.CreateClient());
 		Contains("MicroZen:Provider 'okta' is not supported", Unwrap(ex).Message);
+		Contains("Use 'cognito', 'supabase', 'auth0' or 'google'.", Unwrap(ex).Message);
 	}
 
 	private static Exception Unwrap(Exception ex) => ex is System.Reflection.TargetInvocationException { InnerException: { } inner } ? Unwrap(inner) : ex;

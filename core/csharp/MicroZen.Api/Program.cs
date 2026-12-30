@@ -16,7 +16,9 @@ using MicroZen.Api.Security.Tenancy;
 using MicroZen.Api.Services;
 using MicroZen.Core.Api.Services;
 using MicroZen.Api.Context;
+using MicroZen.Auth.Auth0;
 using MicroZen.Auth.Cognito;
+using MicroZen.Auth.Google;
 using MicroZen.Auth.Supabase;
 using static MicroZen.Data.Context.Variables;
 using MicroZen.Core;
@@ -66,8 +68,14 @@ switch (authProvider.ToLowerInvariant())
 	case "supabase":
 		builder.Services.AddMicroZenSupabase(policies, OAuth2GrantType.AuthorizationCodeWithPKCE);
 		break;
+	case "auth0":
+		builder.Services.AddMicroZenAuth0(policies, OAuth2GrantType.AuthorizationCodeWithPKCE);
+		break;
+	case "google":
+		builder.Services.AddMicroZenGoogle(policies, OAuth2GrantType.AuthorizationCodeWithPKCE);
+		break;
 	default:
-		throw new InvalidOperationException($"MicroZen:Provider '{authProvider}' is not supported. Use 'cognito' or 'supabase'.");
+		throw new InvalidOperationException($"MicroZen:Provider '{authProvider}' is not supported. Use 'cognito', 'supabase', 'auth0' or 'google'.");
 }
 // X-API-Key authentication for service-to-service callers (MicroZen.Core polling).
 // Only endpoints that opt in with [Authorize(Policy = Constants.APIKeyAuthPolicy)] use it.

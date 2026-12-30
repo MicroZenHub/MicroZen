@@ -48,7 +48,11 @@ The allowed-client (`aud`) check is the access gate, so `MicroZen:RequiredScopes
 
 Use the token's `sub` as the user key. Never use `email` or `hd` as an identifier.
 A service account ID token whose `aud` equals a registered client id is accepted; its holder already has permission to mint it.
-`MicroZen.Api` itself maps only Guid subjects to users, so a Google `sub` gets 403 there until the identity link table (#154) exists.
+`MicroZen.Api` itself needs a Guid user id, so it links the token's issuer (`https://accounts.google.com`) and `sub` to a MicroZen user ([#154](https://github.com/MicroZenHub/MicroZen/issues/154)).
+The first organization a user creates (`UpsertOrganization` with Id 0) creates the user and the link. Every other user RPC before that returns `PermissionDenied` ("Caller identity is not recognized.").
+The email claim is stored on the new user but is never used to match a person to a link.
+
+To run the MicroZen API itself on Google ID tokens, set `MicroZen:Provider` to `google`. One provider per API host; see [#158](https://github.com/MicroZenHub/MicroZen/issues/158).
 
 ## Install
 

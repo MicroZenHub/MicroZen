@@ -80,7 +80,7 @@ JWT  --(sub, parsed as Guid)-->  callerId  --(OrganizationUser.UserId == callerI
 
 - `MicroZen.Api` defines one resolver, `ICallerIdentityResolver` (API layer, section 4.2), configured with an ordered list of claim names. Default `["sub", ClaimTypes.NameIdentifier]`.
 - Config key `MicroZen:UserIdClaims` (array) may override it. Entra's package or deployment can set `["oid"]`. This is a shortcut: one claim list for all issuers, not per issuer.
-- Providers with non-Guid subjects (Auth0, Google) need a link table (`OrganizationUserIdentity(Provider, Issuer, Subject) -> OrganizationUserId`). That is a later issue. #79 documents the limit and fails closed (unmappable caller, 403). Decided (Q9): 403 is acceptable for Entra, Auth0 and Google.
+- Providers with non-Guid subjects (Auth0, Google) need a link table (`OrganizationUserIdentity(Provider, Issuer, Subject) -> OrganizationUserId`). That is a later issue, specified in `.kiro/specs/identity-link/spec.md` (#154). #79 documents the limit and fails closed (unmappable caller, 403). Decided (Q9): 403 is acceptable for Entra, Auth0 and Google.
 
 ### 2.4 Issuer is not part of the key (known limit)
 

@@ -54,7 +54,7 @@ values consumed by Compose, the `ConnectionStrings__MicroZenDb` connection
 string (the connection string name is `MicroZenDb`, matching
 `static MicroZen.Data.Context.Variables.MicroZenConnectionString`), and the
 `MicroZen__*` OAuth2 settings read in `Program.cs`
-(`MicroZen__Provider` selects `cognito` or `supabase`)
+(`MicroZen__Provider` selects `cognito`, `supabase`, `auth0` or `google`)
 (`AuthorityUrl`, `APIKey`, and optional `Interval`).
 
 ### Development data seeding
