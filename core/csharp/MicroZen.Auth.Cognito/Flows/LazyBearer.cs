@@ -64,6 +64,7 @@ internal static class LazyBearer
 					? DiscoveredKeys(options, managers, pool, kid).Concat(extraKeys(pool))
 					: [],
 			ValidateIssuerSigningKey = true,
+			ValidAlgorithms = [SecurityAlgorithms.RsaSha256], // Cognito signs with RS256 only
 			ValidateIssuer = true,
 			ValidateLifetime = true,
 			ValidateAudience = false,
