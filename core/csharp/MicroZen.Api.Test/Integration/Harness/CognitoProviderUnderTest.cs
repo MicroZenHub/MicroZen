@@ -1,5 +1,6 @@
 extern alias MicroZenCore;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using MicroZen.Auth.Cognito;
 using Credentials = MicroZenCore::MicroZen.Grpc.V1.OAuth2Credentials;
@@ -13,13 +14,15 @@ public sealed class CognitoProviderUnderTest : IAuthProviderUnderTest
 	public const string Region = "us-east-1";
 	public const string UserPoolId = "us-east-1_TESTPOOL";
 
+	public string Scheme { get; init; } = JwtBearerDefaults.AuthenticationScheme;
+
 	public string Name => "cognito";
 
 	public string IssuerFor(Credentials registration) =>
 		$"https://cognito-idp.{registration.Region}.amazonaws.com/{registration.UserPoolId}";
 
 	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, GrantType[] grantTypes) =>
-		new CognitoAuthProvider().AddAuthentication(builder, services, grantTypes);
+		new CognitoAuthProvider().AddAuthentication(builder, services, grantTypes, Scheme);
 
 	public static Credentials Client(string clientId, string secret = "0123456789abcdef0123456789abcdef") => new()
 	{

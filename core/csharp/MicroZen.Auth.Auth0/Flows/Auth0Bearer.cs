@@ -17,11 +17,11 @@ namespace MicroZen.Auth.Auth0.Flows;
 internal static class Auth0Bearer
 {
 	/// <summary>Registers the scheme and configures it from <see cref="Auth0Options"/> once the host has built its options.</summary>
-	public static void Add(AuthenticationBuilder builder, IServiceCollection services, bool machineToken)
+	public static void Add(AuthenticationBuilder builder, IServiceCollection services, string scheme, bool machineToken)
 	{
 		services.AddAuth0Options();
-		builder.AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, _ => { });
-		services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+		builder.AddJwtBearer(scheme, _ => { });
+		services.AddOptions<JwtBearerOptions>(scheme)
 			.Configure<IOptions<Auth0Options>, MicroZenOAuth2State>((options, auth0, state) =>
 				Configure(options, state, auth0.Value, machineToken));
 	}

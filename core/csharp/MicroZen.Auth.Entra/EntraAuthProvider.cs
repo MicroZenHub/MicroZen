@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,10 @@ public class EntraAuthProvider : IMicroZenAuthProvider
 	/// <exception cref="ArgumentException">The <c>MicroZen:Entra</c> configuration is missing or invalid</exception>
 	/// <inheritdoc />
 	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, OAuth2GrantType[] grantTypes)
+		=> AddAuthentication(builder, services, grantTypes, JwtBearerDefaults.AuthenticationScheme);
+
+	/// <inheritdoc />
+	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, OAuth2GrantType[] grantTypes, string scheme)
 	{
 		// RefreshToken is exchanged at the Entra token endpoint by the client; the access token it returns is an
 		// ordinary user token, so it shares the user handler. Same for DeviceAuthorization.
@@ -39,11 +44,11 @@ public class EntraAuthProvider : IMicroZenAuthProvider
 
 		if (user && !machine)
 		{
-			builder.AddAuthorizationCodeJwtBearer(services);
+			builder.AddAuthorizationCodeJwtBearer(services, scheme);
 		}
 		else if (machine && !user)
 		{
-			builder.AddClientCredentialsJwtBearer(services);
+			builder.AddClientCredentialsJwtBearer(services, scheme);
 		}
 		else
 		{

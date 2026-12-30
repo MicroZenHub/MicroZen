@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using MicroZen.Core.State;
 
@@ -14,10 +15,11 @@ public static class AuthorizationCode
 	/// </summary>
 	/// <param name="builder"><see cref="AuthenticationBuilder"/></param>
 	/// <param name="services"><see cref="IServiceCollection" /></param>
-	public static void AddAuthorizationCodeJwtBearer(this AuthenticationBuilder builder, IServiceCollection services)
+	/// <param name="scheme">The authentication scheme to register under. "Bearer" for a single provider.</param>
+	public static void AddAuthorizationCodeJwtBearer(this AuthenticationBuilder builder, IServiceCollection services, string scheme = JwtBearerDefaults.AuthenticationScheme)
 	{
 		var oAuth2State = services.BuildServiceProvider().GetRequiredService<MicroZenOAuth2State>();
-		builder.AddJwtBearer(options =>
+		builder.AddJwtBearer(scheme, options =>
 			LazyBearer.Configure(options, oAuth2State, machineToken: false, _ => []));
 	}
 }

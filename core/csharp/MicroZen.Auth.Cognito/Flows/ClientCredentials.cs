@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,10 +17,11 @@ public static class ClientCredentials
 	/// </summary>
 	/// <param name="builder"><see cref="AuthenticationBuilder"/></param>
 	/// <param name="services"><see cref="IServiceCollection" /></param>
-	public static void AddClientCredentialsJwtBearer(this AuthenticationBuilder builder, IServiceCollection services)
+	/// <param name="scheme">The authentication scheme to register under. "Bearer" for a single provider.</param>
+	public static void AddClientCredentialsJwtBearer(this AuthenticationBuilder builder, IServiceCollection services, string scheme = JwtBearerDefaults.AuthenticationScheme)
 	{
 		var oAuth2State = services.BuildServiceProvider().GetRequiredService<MicroZenOAuth2State>();
-		builder.AddJwtBearer(options =>
+		builder.AddJwtBearer(scheme, options =>
 			LazyBearer.Configure(options, oAuth2State, machineToken: true, pool =>
 				pool.ClientSecrets.Select(secret => new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)))));
 	}

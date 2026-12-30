@@ -44,6 +44,8 @@ public sealed class EntraProviderUnderTest : IAuthProviderUnderTest
 		foreach (var (key, value) in extra ?? new Dictionary<string, string?>()) _config[key] = value;
 	}
 
+	public string Scheme { get; init; } = JwtBearerDefaults.AuthenticationScheme;
+
 	public string Name => "entra";
 
 	public IReadOnlyDictionary<string, string?> Configuration => _config;
@@ -67,7 +69,7 @@ public sealed class EntraProviderUnderTest : IAuthProviderUnderTest
 
 	public void AddAuthentication(AuthenticationBuilder builder, IServiceCollection services, GrantType[] grantTypes)
 	{
-		new EntraAuthProvider().AddAuthentication(builder, services, grantTypes);
+		new EntraAuthProvider().AddAuthentication(builder, services, grantTypes, Scheme);
 
 		// One backchannel for every tenant and version. PostConfigure runs after the host points the backchannel at one authority.
 		services.PostConfigureAll<JwtBearerOptions>(o =>

@@ -24,8 +24,9 @@ internal static class SupabaseBearer
 	/// </summary>
 	/// <param name="builder"><see cref="AuthenticationBuilder"/></param>
 	/// <param name="services"><see cref="IServiceCollection" /></param>
+	/// <param name="scheme">The authentication scheme to register under. "Bearer" for a single provider.</param>
 	/// <exception cref="InvalidOperationException">Thrown when the <c>MicroZen:Supabase</c> options are invalid</exception>
-	public static void AddSupabaseJwtBearer(this AuthenticationBuilder builder, IServiceCollection services)
+	public static void AddSupabaseJwtBearer(this AuthenticationBuilder builder, IServiceCollection services, string scheme = JwtBearerDefaults.AuthenticationScheme)
 	{
 		var provider = services.BuildServiceProvider(); // not disposed: it owns the state the app keeps using
 		var configuration = provider.GetRequiredService<IConfiguration>();
@@ -36,12 +37,12 @@ internal static class SupabaseBearer
 
 		// http issuers are for a local Supabase CLI only, and only when the JwtBearer option RequireHttpsMetadata is off.
 		// That option is known only when the options are built, so check it there and at host start.
-		services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+		services.AddOptions<JwtBearerOptions>(scheme)
 			.Validate(o => !o.RequireHttpsMetadata || config.Issuers.All(i => i.StartsWith("https://", StringComparison.Ordinal)),
 				"MicroZen:Supabase:Issuers has an http issuer. Use https, or set RequireHttpsMetadata to false for a local Supabase.")
 			.ValidateOnStart();
 
-		builder.AddJwtBearer(options => Configure(options, state, config, logger));
+		builder.AddJwtBearer(scheme, options => Configure(options, state, config, logger));
 	}
 
 	/// <summary>The client ids registered for Supabase in the latest state; empty when there is no state.</summary>
